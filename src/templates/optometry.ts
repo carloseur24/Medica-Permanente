@@ -1,0 +1,128 @@
+import type { TemplateSchema } from '../types';
+
+export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
+  id: 'optometry_master_v1',
+  name: 'Historia Clínica de Optometría (Maestra)',
+  specialty: 'Optometría',
+  description: 'Unifica los formatos Doctor Lente y UNERG: refracción, lensometría, pruebas motoras/visuales con dibujo y contactología.',
+  sections: [
+    {
+      id: 'motivo_anamnesis',
+      title: 'Motivo de Consulta y Salud Personal',
+      kind: 'field_group',
+      allowComments: true,
+      fields: [
+        { id: 'motivo_consulta', label: 'Motivo de la visita', type: 'textarea', colSpan: 2, placeholder: 'Ej. Visión borrosa de lejos, cefalea al usar computadora...' },
+        { id: 'enfermedades_sist', label: 'Enfermedades sistémicas (APP)', type: 'text', placeholder: 'HTA, Diabetes, Tiroides, Ninguna' },
+        { id: 'medicamentos', label: 'Medicamentos actuales', type: 'text', placeholder: 'Nombre y dosis' },
+        { id: 'alergias', label: 'Alergias', type: 'text', placeholder: 'Medicamentos, gotas, alimentos' },
+        { id: 'antecedente_familiar', label: 'Antecedentes familiares (APF)', type: 'text', placeholder: 'Glaucoma, cataratas, miopía alta' },
+        { id: 'gotas_oftalmicas', label: 'Gotas oftálmicas / lubricantes', type: 'text', placeholder: 'Frecuencia de uso' },
+        { id: 'habitos_pantallas', label: 'Hábitos visuales (PC / TLF / TV / Fuma)', type: 'text', placeholder: 'Ej. 8h PC, no fuma, usa LC' },
+      ],
+    },
+    {
+      id: 'historia_ocular',
+      title: 'Historia Ocular Personal',
+      kind: 'field_group',
+      allowComments: true,
+      fields: [
+        { id: 'fecha_ultimo_rx', label: 'Último RX / Revisión', type: 'text', placeholder: 'Mes / Año' },
+        { id: 'operaciones_oculares', label: 'Operaciones o traumas oculares', type: 'text', placeholder: 'Ninguna / Cirugía refractiva...' },
+        { id: 'dp_dnp', label: 'DP / DNP (OD - OI)', type: 'text', placeholder: 'Ej. DP 62 mm (31 / 31)' },
+        { id: 'ojo_dominante', label: 'Ojo dominante', type: 'select', options: ['O.D (Derecho)', 'O.I (Izquierdo)', 'Alternante'] },
+      ],
+    },
+    {
+      id: 'rx_ultima_montura',
+      title: 'RX Última Montura / Lensometría',
+      kind: 'matrix_table',
+      allowComments: true,
+      allowCanvas: true,
+      canvasPreset: 'blank',
+      matrix: {
+        rows: ['O.D', 'O.I'],
+        columns: ['ESF', 'CIL', 'EJE', 'ADD', 'AV LEJOS', 'AV CERCA', 'AV S/C LEJOS', 'P.H.', 'AV S/C CERCA'],
+      },
+    },
+    {
+      id: 'autorrefracto',
+      title: 'Autorrefracto y Queratometría',
+      kind: 'matrix_table',
+      allowComments: true,
+      matrix: {
+        rows: ['O.D', 'O.I'],
+        columns: ['ESF', 'CIL', 'EJE', 'K1', 'K2'],
+      },
+    },
+    {
+      id: 'tests_motores_visuales',
+      title: 'Evaluación Motora y Tests Visuales',
+      kind: 'visual_test_canvas',
+      allowComments: true,
+      allowCanvas: true,
+      canvasPreset: 'eyes_od_oi',
+      fields: [
+        { id: 'cover_test_lejos', label: 'Cover Test Lejos RX', type: 'text', placeholder: 'Orto / Exoforia / Endoforia' },
+        { id: 'cover_test_cerca', label: 'Cover Test Cerca RX', type: 'text', placeholder: 'Unilateral / Alternante' },
+        { id: 'pupilas', label: 'Reflejos Pupilares (Directo / Consensual)', type: 'text', placeholder: 'PIRRLA / Normorreactivas' },
+        { id: 'ppc', label: 'P.P.C (Punto Próximo Convergencia)', type: 'text', placeholder: 'Ej. 6 cm / 8 cm' },
+        { id: 'ppa', label: 'P.P.A (Punto Próximo Acomodación)', type: 'text', placeholder: 'Ej. 10 cm' },
+        { id: 'worth', label: 'Luces de Worth', type: 'select', options: ['Fusión (4 luces)', 'Supresión O.I', 'Supresión O.D', 'Diplopía Homónima', 'Diplopía Cruzada'] },
+        { id: 'hirschberg', label: 'Reflejo de Hirschberg', type: 'text', placeholder: 'Centrado en ambos ojos' },
+        { id: 'ishihara', label: 'Test de Ishihara (Color)', type: 'text', placeholder: 'Normal / Discromatopsia' },
+        { id: 'ducciones_versiones', label: 'Ducciones y Versiones', type: 'text', placeholder: 'Conservadas sin restricción' },
+        { id: 'reloj_astigmatismo', label: 'Reloj de Astigmatismo / Duocromo', type: 'text', placeholder: 'Meridiano más nítido / Igualado' },
+      ],
+    },
+    {
+      id: 'campos_amsler',
+      title: 'Confrontación de Campos y Test de Amsler',
+      kind: 'visual_test_canvas',
+      allowComments: true,
+      allowCanvas: true,
+      canvasPreset: 'fields_quadrant',
+      fields: [
+        { id: 'campos_od', label: 'Confrontación O.D', type: 'text', placeholder: 'Conservado en 4 cuadrantes' },
+        { id: 'campos_oi', label: 'Confrontación O.I', type: 'text', placeholder: 'Conservado en 4 cuadrantes' },
+        { id: 'amsler_obs', label: 'Hallazgos Rejilla de Amsler', type: 'text', placeholder: 'Sin metamorfopsias ni escotomas' },
+      ],
+    },
+    {
+      id: 'rx_final',
+      title: 'RX Final (Fórmula Definitiva)',
+      kind: 'matrix_table',
+      allowComments: true,
+      matrix: {
+        rows: ['O.D', 'O.I'],
+        columns: ['ESF', 'CIL', 'EJE', 'ADD', 'CERCA', 'AV LEJOS', 'AV CERCA'],
+      },
+    },
+    {
+      id: 'contactologia',
+      title: 'Contactología y Prueba de Lentes de Contacto',
+      kind: 'matrix_table',
+      allowComments: true,
+      matrix: {
+        rows: ['O.D', 'O.I'],
+        columns: ['K1', 'K2', 'DHIV', 'SAGITA', 'C.B.', 'DIAM', 'PWR', 'ORx', 'Rx Final', 'LENTE'],
+      },
+    },
+    {
+      id: 'diagnostico_tratamiento',
+      title: 'Diagnóstico (Dx) y Tratamiento (Tx)',
+      kind: 'field_group',
+      allowComments: true,
+      fields: [
+        { id: 'diagnostico', label: 'Diagnóstico (Dx)', type: 'textarea', colSpan: 2, placeholder: 'Ej. Astigmatismo miópico compuesto AO + Presbicia' },
+        { id: 'tratamiento', label: 'Tratamiento e Indicaciones (Tx)', type: 'textarea', colSpan: 2, placeholder: 'Ej. Lentes progresivos con antirreflejo filtro azul. Control en 12 meses.' },
+      ],
+    },
+    {
+      id: 'consentimiento',
+      title: 'Consentimiento Informado y Privacidad',
+      kind: 'consent_block',
+      allowComments: false,
+    },
+  ],
+};
