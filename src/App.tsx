@@ -497,10 +497,7 @@ export const App: React.FC = () => {
       banner={<BetaBanner onOpenPlans={() => setView({ name: 'settings', tab: 'plans' })} />}
     >
       <div className="space-y-4">
-        <DriveAutoBackup
-          tier={preferences.licenseTier}
-          ready={preferencesQuery.isSuccess}
-        />
+        <DriveAutoBackup ready={preferencesQuery.isSuccess} />
         <IosInstallGuard onOpenPlans={() => setView({ name: 'settings', tab: 'plans' })} />
         {renderContent()}
       </div>
