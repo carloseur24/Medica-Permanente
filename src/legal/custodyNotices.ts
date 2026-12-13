@@ -1,15 +1,27 @@
+import { translate as t } from '../i18n';
+
 /**
- * Plain-language custody notices designed for healthcare professionals.
- * Strictly zero technical jargon (no IndexedDB, cache, blob, or browser storage terms).
+ * Plain-language custody notices for healthcare professionals. The strings
+ * live in `src/i18n/es.json` (`legal.custody*`); nothing is duplicated here.
+ * No software vocabulary: no storage names, no encryption acronyms.
  */
 export const CUSTODY_COPY = {
-  title: 'Tus historias viven únicamente bajo llave en este dispositivo',
-  body: 'Ni siquiera Medica Permanente puede ver, leer ni recuperar tus historias clínicas. Si borras los datos de tu navegador, restableces este equipo de fábrica o lo pierdes sin haber guardado una copia de seguridad, esa información no podrá recuperarse.',
-  recommendation:
-    'Guarda una copia de seguridad periódicamente o activa el respaldo automático en tu propio Google Drive para trabajar tranquilo.',
-  manualCta: 'Guardar copia de seguridad',
-  premiumAutoBackupCta: 'Activa el respaldo automático en tu Google Drive',
-} as const;
+  get title() {
+    return t('legal.custodyTitle');
+  },
+  get body() {
+    return t('legal.custodyBody');
+  },
+  get recommendation() {
+    return t('legal.custodyRecommendation');
+  },
+  get manualCta() {
+    return t('legal.custodyManualCta');
+  },
+  get premiumAutoBackupCta() {
+    return t('legal.custodyPremiumCta');
+  },
+};
 
 export const FORBIDDEN_TECHNICAL_JARGON = [
   'indexeddb',

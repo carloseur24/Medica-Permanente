@@ -1,14 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  CheckCircle2,
   FileText,
   ImagePlus,
   MessageSquarePlus,
   Plus,
   Printer,
   Sparkles,
-} from 'lucide-react';
+} from '../ui/brandIcons';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import type {
   Consultation,
   CustomFieldExtension,
@@ -16,9 +17,18 @@ import type {
   Patient,
   PrintFormatLayer,
 } from '../../types';
-import { getTemplateById, mergeTemplateWithExtensions, validateNewExtension } from '../../templates/extensions';
+import {
+  FREE_FORMAT_BASE_SECTIONS,
+  getTemplateById,
+  mergeTemplateWithExtensions,
+  validateNewExtension,
+} from '../../templates/extensions';
 import { getRemainingFreeExtensions, MAX_FREE_EXTENSIONS } from '../../templates/config';
-import { DictationField } from '../ui/DictationField';
+import { fieldLabel, sectionTitle, templateSpecialty } from '../../i18n/templateText';
+import { useAutosaveReporter } from '../../lib/autosave';
+import { ConfirmDeleteModal } from '../ui/ConfirmDeleteModal';
+import { FileField, SelectField, TextField } from '../ui/FormControls';
+import { FIELD_LIMITS, MAX_RECORD_BYTES, recordBytes } from '../../lib/limits';
 import { CanvasOverlay } from './CanvasOverlay';
 import { PrintableDocument } from '../print/PrintableDocument';
 
@@ -26,9 +36,12 @@ interface ConsultationWorkspaceProps {
   consultation: Consultation;
   patient: Patient;
   settings: DoctorSettings;
+  watermarkBase64?: string;
+  watermarkOpacity?: number;
   extensions: CustomFieldExtension[];
   onSaveConsultation: (next: Consultation) => Promise<void>;
   onAddExtension: (ext: CustomFieldExtension) => Promise<void>;
+  onDeleteConsultation: () => Promise<void>;
   onBack: () => void;
   onOpenPlans: () => void;
 }
@@ -37,58 +50,86 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
   consultation,
   patient,
   settings,
+  watermarkBase64,
+  watermarkOpacity,
   extensions,
   onSaveConsultation,
   onAddExtension,
+  onDeleteConsultation,
   onBack,
   onOpenPlans,
 }) => {
+  const { t } = useTranslation();
   const [draft, setDraft] = useState<Consultation>(consultation);
   const [viewMode, setViewMode] = useState<'data' | 'print' | 'report'>('data');
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
+  const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [showExtModal, setShowExtModal] = useState(false);
   const [extTitle, setExtTitle] = useState('');
   const [extKind, setExtKind] = useState<CustomFieldExtension['kind']>('text');
   const [extImage, setExtImage] = useState<string>('');
+  const [extRows, setExtRows] = useState('');
   const [extError, setExtError] = useState('');
   const [showDoctorEdit, setShowDoctorEdit] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const draftRef = useRef(draft);
+  const pendingRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
+
+  // Autosave feedback lives in the top bar, never in a floating block
+  useAutosaveReporter({ status: saveState, savedAt: lastSavedAt?.getTime() });
 
   const baseTemplate = getTemplateById(draft.templateId);
   const activeTemplate = mergeTemplateWithExtensions(baseTemplate, extensions);
   const remaining = getRemainingFreeExtensions(extensions.length, settings.licenseTier);
 
-  const scheduleSave = (next: Consultation) => {
-    setDraft(next);
-    setSaveState('saving');
-    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(async () => {
-      await onSaveConsultation(next);
-      setSaveState('saved');
-    }, 300);
-  };
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
+  const flush = useCallback(async () => {
+    if (!pendingRef.current) return;
+    pendingRef.current = false;
+    await onSaveConsultation(draftRef.current);
+    setLastSavedAt(new Date());
+    setSaveState('saved');
+  }, [onSaveConsultation]);
 
   useEffect(() => {
-    return () => {
-      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    const onHide = () => {
+      if (pendingRef.current) void flush();
     };
-  }, []);
+    window.addEventListener('pagehide', onHide);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('pagehide', onHide);
+      document.removeEventListener('visibilitychange', onHide);
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      if (pendingRef.current) void flush();
+    };
+  }, [flush]);
+
+  const scheduleSave = (next: Consultation) => {
+    setDraft(next);
+    draftRef.current = next;
+    pendingRef.current = true;
+    setSaveState('saving');
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      void flush();
+    }, 400);
+  };
 
   const updateFieldValue = (fieldId: string, val: string) => {
-    scheduleSave({
-      ...draft,
-      values: { ...draft.values, [fieldId]: val },
-    });
+    scheduleSave({ ...draft, values: { ...draft.values, [fieldId]: val } });
   };
 
   const updateMatrixValue = (sectionId: string, cellKey: string, val: string) => {
     const prev = (draft.values[sectionId] as Record<string, string>) ?? {};
     scheduleSave({
       ...draft,
-      values: {
-        ...draft.values,
-        [sectionId]: { ...prev, [cellKey]: val },
-      },
+      values: { ...draft.values, [sectionId]: { ...prev, [cellKey]: val } },
     });
   };
 
@@ -107,7 +148,16 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') setExtImage(reader.result);
+      if (typeof reader.result !== 'string') return;
+      const projected = recordBytes({
+        ...draft,
+        pendingImage: reader.result,
+      });
+      if (projected > MAX_RECORD_BYTES) {
+        toast.error(t('toast.imageTooHeavy'));
+        return;
+      }
+      setExtImage(reader.result);
     };
     reader.readAsDataURL(file);
   };
@@ -122,78 +172,72 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
     if (!check.ok) {
       setExtError(
         check.reason === 'LIMIT_REACHED'
-          ? `Límite gratuito alcanzado (${MAX_FREE_EXTENSIONS} extensiones).`
-          : 'Escribe un nombre válido para el campo o sección.'
+          ? t('editor.extLimit', { max: MAX_FREE_EXTENSIONS })
+          : t('editor.extInvalid')
       );
       return;
     }
-    const newExt: CustomFieldExtension = {
+    await onAddExtension({
       id: `ext_${Date.now()}`,
       templateId: draft.templateId,
       title: extTitle.trim(),
       kind: extKind,
+      rows:
+        extKind === 'matrix_row'
+          ? extRows
+              .split(',')
+              .map((row) => row.trim())
+              .filter((row) => row.length > 0)
+          : undefined,
       customImageBase64: extKind === 'custom_image_canvas' ? extImage : undefined,
       createdAt: new Date().toISOString(),
-    };
-    await onAddExtension(newExt);
+    });
     setExtTitle('');
     setExtImage('');
+    setExtRows('');
     setShowExtModal(false);
+    toast.success(t('toast.sectionAdded'));
   };
 
   return (
     <div className="space-y-4 pb-12">
-      {/* Sticky Top Action Bar */}
-      <div className="no-print sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white/95 py-2.5 backdrop-blur">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-        >
-          <ArrowLeft className="h-4 w-4" /> Volver
+      <div className="no-print sticky top-[57px] z-20 flex flex-wrap items-center gap-2 rounded-md border border-hairline bg-surface p-2.5">
+        <button type="button" onClick={onBack} className="btn btn-ghost px-2 text-sm">
+          <ArrowLeft className="h-4 w-4" /> {t('common.back')}
         </button>
 
-        <div className="min-w-0">
-          <p className="truncate text-sm font-bold text-slate-900">{patient.fullName}</p>
-          <p className="text-[11px] text-slate-500">
-            {draft.historyNumber} · {baseTemplate.specialty}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-bold text-ink">
+            {patient.fullName || t('editor.patient')}
+          </p>
+          <p className="truncate text-xs text-ink-muted">
+            {draft.historyNumber} · {templateSpecialty(t, baseTemplate)}
           </p>
         </div>
 
-        <div className="ml-auto flex items-center gap-1 rounded-lg bg-slate-100 p-1 text-xs font-medium">
+        <div className="flex items-center gap-1 rounded border border-hairline bg-muted p-0.5 text-sm">
           <button
             type="button"
             onClick={() => setViewMode('data')}
-            className={`rounded-md px-2.5 py-1 ${
-              viewMode === 'data' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-            }`}
+            className={`rounded px-2 py-1 ${viewMode === 'data' ? 'bg-surface font-semibold text-ink' : 'text-ink-soft'}`}
           >
-            Datos
+            {t('editor.data')}
           </button>
           <button
             type="button"
             onClick={() => setViewMode('print')}
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 ${
-              viewMode === 'print' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-            }`}
+            className={`inline-flex items-center gap-1 rounded px-2 py-1 ${viewMode === 'print' ? 'bg-surface font-semibold text-ink' : 'text-ink-soft'}`}
           >
-            <Printer className="h-3.5 w-3.5" /> Imprimir
+            <Printer className="h-3.5 w-3.5" /> {t('editor.print')}
           </button>
           <button
             type="button"
             onClick={() => setViewMode('report')}
-            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 ${
-              viewMode === 'report' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-            }`}
+            className={`inline-flex items-center gap-1 rounded px-2 py-1 ${viewMode === 'report' ? 'bg-surface font-semibold text-ink' : 'text-ink-soft'}`}
           >
-            <FileText className="h-3.5 w-3.5" /> Informe
+            <FileText className="h-3.5 w-3.5" /> {t('editor.report')}
           </button>
         </div>
-
-        <span className="hidden items-center gap-1 text-xs text-emerald-700 sm:inline-flex">
-          <CheckCircle2 className="h-3.5 w-3.5" />
-          {saveState === 'saving' ? 'Guardando...' : 'Guardado local'}
-        </span>
       </div>
 
       {viewMode !== 'data' ? (
@@ -202,77 +246,80 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
           consultation={draft}
           patient={patient}
           template={activeTemplate}
+          watermarkBase64={watermarkBase64}
+          watermarkOpacity={watermarkOpacity}
           onUpdatePrintFormatting={updatePrintFormatting}
         />
       ) : (
         <div className="space-y-4">
-          {/* Pre-filled Doctor Header (Editable per-history) */}
-          <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                  Profesional tratante (prellenado de Configuración)
+          <section className="surface space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="eyebrow">{t('editor.doctorEyebrow')}</p>
+                <p className="text-sm font-semibold text-ink">
+                  {draft.doctorSnapshot.fullName || t('editor.doctorEmpty')}
+                  {draft.doctorSnapshot.clinicName ? ` · ${draft.doctorSnapshot.clinicName}` : ''}
                 </p>
-                <p className="text-sm font-semibold text-slate-900">
-                  {draft.doctorSnapshot.fullName} · {draft.doctorSnapshot.clinicName}
-                </p>
+                <p className="text-xs text-ink-muted">{t('editor.doctorHint')}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowDoctorEdit((v) => !v)}
-                className="text-xs font-semibold text-blue-600 hover:underline"
+                className="text-sm font-semibold text-accent-ink hover:underline"
               >
-                {showDoctorEdit ? 'Ocultar' : 'Editar en esta historia'}
+                {showDoctorEdit ? t('editor.doctorHide') : t('editor.doctorEdit')}
               </button>
             </div>
             {showDoctorEdit && (
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <DictationField
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <TextField
+                  label={t('editor.doctorName')}
+                  maxLength={FIELD_LIMITS.short}
                   value={draft.doctorSnapshot.fullName}
                   onChange={(v) =>
                     scheduleSave({ ...draft, doctorSnapshot: { ...draft.doctorSnapshot, fullName: v } })
                   }
-                  placeholder="Nombre del profesional"
                 />
-                <DictationField
+                <TextField
+                  label={t('editor.doctorSpecialty')}
+                  maxLength={FIELD_LIMITS.short}
                   value={draft.doctorSnapshot.specialty}
                   onChange={(v) =>
                     scheduleSave({ ...draft, doctorSnapshot: { ...draft.doctorSnapshot, specialty: v } })
                   }
-                  placeholder="Especialidad"
                 />
-                <DictationField
+                <TextField
+                  label={t('editor.doctorClinic')}
+                  maxLength={FIELD_LIMITS.short}
                   value={draft.doctorSnapshot.clinicName}
                   onChange={(v) =>
                     scheduleSave({ ...draft, doctorSnapshot: { ...draft.doctorSnapshot, clinicName: v } })
                   }
-                  placeholder="Consultorio / Óptica"
                 />
-                <DictationField
+                <TextField
+                  label={t('editor.doctorRegistry')}
+                  maxLength={FIELD_LIMITS.short}
                   value={draft.doctorSnapshot.registryId}
                   onChange={(v) =>
                     scheduleSave({ ...draft, doctorSnapshot: { ...draft.doctorSnapshot, registryId: v } })
                   }
-                  placeholder="Registro MPPS / Colegio"
                 />
               </div>
             )}
-          </div>
+          </section>
 
-          {/* Dynamic Template Sections */}
           {activeTemplate.sections.map((section) => {
             if (section.kind === 'consent_block') return null;
 
             return (
-              <section
-                key={section.id}
-                className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
-              >
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-bold text-slate-900">{section.title}</h2>
+              <section key={section.id} className="surface space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-bold text-ink">
+                    {sectionTitle(t, activeTemplate.id, section)}
+                  </h2>
                   {section.isCustomExtension && (
-                    <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
-                      Extensión
+                    <span className="rounded border border-hairline px-2 py-0.5 text-xs font-semibold text-accent-ink">
+                      {t('editor.customSection')}
                     </span>
                   )}
                 </div>
@@ -284,31 +331,28 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
                         typeof draft.values[field.id] === 'string'
                           ? (draft.values[field.id] as string)
                           : '';
+                      const label = fieldLabel(t, activeTemplate.id, field);
                       return (
                         <div key={field.id} className={field.colSpan === 2 ? 'sm:col-span-2' : ''}>
-                          <label className="mb-1 block text-xs font-medium text-slate-700">
-                            {field.label}
+                          <label className="mb-1 block text-sm font-medium text-ink-soft" htmlFor={field.id}>
+                            {label}
                           </label>
                           {field.type === 'select' ? (
-                            <select
+                            <SelectField
                               value={val}
-                              onChange={(e) => updateFieldValue(field.id, e.target.value)}
-                              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                            >
-                              <option value="">Seleccionar...</option>
-                              {field.options?.map((opt) => (
-                                <option key={opt} value={opt}>
-                                  {opt}
-                                </option>
-                              ))}
-                            </select>
+                              onChange={(next) => updateFieldValue(field.id, next)}
+                              emptyOptionLabel={t('common.select')}
+                              options={(field.options ?? []).map((opt) => ({ value: opt, label: opt }))}
+                              aria-label={label}
+                            />
                           ) : (
-                            <DictationField
+                            <TextField
+                              id={field.id}
                               value={val}
                               onChange={(next) => updateFieldValue(field.id, next)}
                               multiline={field.type === 'textarea'}
                               type={field.type === 'number' ? 'number' : 'text'}
-                              placeholder={field.placeholder}
+                              aria-label={label}
                             />
                           )}
                         </div>
@@ -318,17 +362,17 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
                 )}
 
                 {section.matrix && (
-                  <div className="overflow-x-auto rounded-lg border border-slate-200">
-                    <table className="w-full border-collapse text-xs">
+                  <div className="overflow-x-auto rounded border border-hairline">
+                    <table className="w-full border-collapse text-sm">
                       <thead>
-                        <tr className="bg-slate-50">
-                          <th className="border-b border-r border-slate-200 px-2 py-1.5 text-left font-semibold text-slate-600">
-                            Ojo / Fila
+                        <tr className="bg-subtle">
+                          <th className="border-b border-r border-hairline px-2 py-1.5 text-left font-semibold text-ink-soft">
+                            {section.matrix.rowHeader ?? t('editor.rowLabel')}
                           </th>
                           {section.matrix.columns.map((col) => (
                             <th
                               key={col}
-                              className="border-b border-r border-slate-200 px-2 py-1.5 text-center font-semibold text-slate-600 last:border-r-0"
+                              className="border-b border-r border-hairline px-2 py-1.5 text-center font-semibold text-ink-soft last:border-r-0"
                             >
                               {col}
                             </th>
@@ -340,21 +384,19 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
                           const matrixVals =
                             (draft.values[section.id] as Record<string, string>) ?? {};
                           return (
-                            <tr key={row} className="border-b border-slate-200 last:border-b-0">
-                              <td className="border-r border-slate-200 bg-slate-50 px-2 py-1.5 font-bold text-slate-800">
+                            <tr key={row} className="border-b border-line last:border-b-0">
+                              <td className="border-r border-hairline bg-subtle px-2 py-1.5 font-semibold text-ink">
                                 {row}
                               </td>
                               {section.matrix!.columns.map((col) => {
                                 const cellKey = `${row}__${col}`;
                                 return (
-                                  <td key={col} className="border-r border-slate-200 p-1 last:border-r-0">
-                                    <input
-                                      type="text"
+                                  <td key={col} className="border-r border-line p-0.5 last:border-r-0">
+                                    <TextField
+                                      variant="cell"
                                       value={matrixVals[cellKey] ?? ''}
-                                      onChange={(e) =>
-                                        updateMatrixValue(section.id, cellKey, e.target.value)
-                                      }
-                                      className="w-full min-w-[58px] rounded px-1.5 py-1 text-center text-xs focus:bg-blue-50 focus:outline-none"
+                                      onChange={(next) => updateMatrixValue(section.id, cellKey, next)}
+                                      aria-label={`${row} ${col}`}
                                     />
                                   </td>
                                 );
@@ -389,15 +431,16 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
                 )}
 
                 {section.allowComments && (
-                  <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
-                    <label className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-                      <MessageSquarePlus className="h-3.5 w-3.5 text-blue-600" />
-                      Comentarios de esta sección (compilan en el Informe Médico)
+                  <div className="rounded border border-line bg-muted p-2.5">
+                    <label className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-ink-soft">
+                      <MessageSquarePlus className="h-4 w-4 text-accent-ink" />
+                      {t('editor.commentsLabel')}
                     </label>
-                    <DictationField
+                    <TextField
                       value={draft.sectionComments[section.id] ?? ''}
                       onChange={(text) => updateSectionComment(section.id, text)}
-                      placeholder="Añade notas clínicas o hallazgos para el informe final..."
+                      aria-label={t('editor.commentsLabel')}
+                      multiline
                     />
                   </div>
                 )}
@@ -405,102 +448,117 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
             );
           })}
 
-          {/* Add Custom Extension CTA */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-white p-4">
-            <div>
-              <p className="text-sm font-semibold text-slate-900">¿Necesitas un campo o diagrama propio?</p>
-              <p className="text-xs text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed border-hairline p-4">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-ink">{t('editor.extraTitle')}</p>
+              <p className="text-sm text-ink-soft">
                 {remaining === 'beta_unlimited'
-                  ? 'Fase Beta activa: extensiones e imágenes dibujables sin límites (recibirás 3 meses Pro gratis al lanzamiento).'
+                  ? t('editor.extraBeta', { count: FREE_FORMAT_BASE_SECTIONS })
                   : remaining === 'unlimited'
-                  ? 'Extensiones ilimitadas activas en tu plan.'
-                  : `Te quedan ${remaining} de ${MAX_FREE_EXTENSIONS} extensiones gratuitas (incluye imágenes dibujables).`}
+                    ? t('editor.extraUnlimited')
+                    : t('editor.extraRemaining', {
+                        remaining,
+                        max: MAX_FREE_EXTENSIONS,
+                      })}
               </p>
             </div>
             {remaining === 0 ? (
-              <button
-                type="button"
-                onClick={onOpenPlans}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
-              >
-                <Sparkles className="h-4 w-4" /> Desbloquear extensiones ilimitadas
+              <button type="button" onClick={onOpenPlans} className="btn btn-primary text-sm">
+                <Sparkles className="h-4 w-4" /> {t('editor.extraUnlock')}
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={() => setShowExtModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-              >
-                <Plus className="h-4 w-4" /> Agregar campo o imagen dibujable
+              <button type="button" onClick={() => setShowExtModal(true)} className="btn btn-primary text-sm">
+                <Plus className="h-4 w-4" /> {t('editor.extraAdd')}
               </button>
             )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <p className="text-xs text-ink-muted">{t('editor.deleteNote')}</p>
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="btn btn-danger text-sm"
+            >
+              {t('editor.deleteButton')}
+            </button>
           </div>
         </div>
       )}
 
-      {/* Modal: Add Custom Field or Drawable Image */}
+      {confirmDelete && (
+        <ConfirmDeleteModal
+          title={t('delete.historyTitle')}
+          description={t('delete.historyBody', {
+            number: draft.historyNumber,
+            name: patient.fullName || t('histories.noName'),
+          })}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={onDeleteConsultation}
+        />
+      )}
+
       {showExtModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(20,24,30,0.45)] p-0 sm:items-center sm:p-4">
           <form
             onSubmit={handleCreateExtension}
-            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-xl"
+            className="h-dvh w-full max-w-none space-y-4 overflow-y-auto border-0 bg-surface p-4 sm:h-auto sm:max-h-[92vh] sm:max-w-md sm:rounded-lg sm:border sm:border-hairline sm:p-5"
           >
-            <h3 className="text-base font-bold text-slate-900">Nueva extensión para esta plantilla</h3>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">Nombre del campo o sección</label>
-              <input
-                type="text"
-                value={extTitle}
-                onChange={(e) => setExtTitle(e.target.value)}
-                placeholder="Ej. Topografía corneal / Diagrama de retina"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                required
+            <h3 className="text-base font-bold text-ink">{t('editor.extTitle')}</h3>
+            <TextField
+              label={t('editor.extName')}
+              maxLength={FIELD_LIMITS.short}
+              value={extTitle}
+              onChange={setExtTitle}
+              required
+            />
+            <SelectField
+              label={t('editor.extKind')}
+              value={extKind}
+              onChange={(value) => setExtKind(value as CustomFieldExtension['kind'])}
+              options={[
+                { value: 'text', label: t('editor.extKindText') },
+                { value: 'number', label: t('editor.extKindNumber') },
+                { value: 'matrix_row', label: t('editor.extKindMatrix') },
+                { value: 'custom_image_canvas', label: t('editor.extKindImage') },
+              ]}
+            />
+            {extKind === 'matrix_row' && (
+              <TextField
+                label={t('editor.extRows')}
+                value={extRows}
+                onChange={setExtRows}
               />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">Tipo</label>
-              <select
-                value={extKind}
-                onChange={(e) => setExtKind(e.target.value as CustomFieldExtension['kind'])}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="text">Campo de texto + comentarios</option>
-                <option value="number">Campo numérico</option>
-                <option value="matrix_row">Tabla comparativa O.D / O.I</option>
-                <option value="custom_image_canvas">Imagen personalizada para dibujar encima</option>
-              </select>
-            </div>
+            )}
             {extKind === 'custom_image_canvas' && (
               <div className="space-y-2">
-                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 p-4 text-xs font-medium text-slate-700 hover:bg-slate-50">
-                  <ImagePlus className="h-4 w-4" />
-                  <span>{extImage ? 'Imagen cargada (clic para cambiar)' : 'Subir diagrama o imagen (PNG/JPG)'}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => handleImageUpload(e.target.files?.[0] ?? null)}
-                  />
-                </label>
+                <FileField
+                  accept="image/*"
+                  onFile={handleImageUpload}
+                  className="w-full"
+                  label={
+                    <>
+                      <ImagePlus className="h-4 w-4" />
+                      {extImage ? t('editor.extImageLoaded') : t('editor.extImageUpload')}
+                    </>
+                  }
+                />
                 {extImage && (
-                  <img src={extImage} alt="Preview" className="mx-auto max-h-32 rounded border object-contain" />
+                  <img
+                    src={extImage}
+                    alt={t('editor.extPreviewAlt')}
+                    className="mx-auto max-h-32 rounded border object-contain"
+                  />
                 )}
               </div>
             )}
-            {extError && <p className="text-xs font-medium text-red-600">{extError}</p>}
+            {extError && <p className="text-sm font-semibold text-danger">{extError}</p>}
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowExtModal(false)}
-                className="rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100"
-              >
-                Cancelar
+              <button type="button" onClick={() => setShowExtModal(false)} className="btn btn-ghost text-sm">
+                {t('common.cancel')}
               </button>
-              <button
-                type="submit"
-                className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-              >
-                Guardar extensión
+              <button type="submit" className="btn btn-primary text-sm">
+                {t('editor.extSave')}
               </button>
             </div>
           </form>
@@ -509,3 +567,5 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
     </div>
   );
 };
+
+export default ConsultationWorkspace;

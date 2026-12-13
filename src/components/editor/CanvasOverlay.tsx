@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eraser, Pen, Trash2, Undo2 } from 'lucide-react';
+import { Eraser, Pen, Trash2, Undo2 } from '../ui/brandIcons';
 import type { CanvasStroke } from '../../types';
+import { useTranslation } from 'react-i18next';
+import { RangeField } from '../ui/FormControls';
 
 interface CanvasOverlayProps {
   strokes: CanvasStroke[];
@@ -10,7 +12,7 @@ interface CanvasOverlayProps {
   readOnly?: boolean;
 }
 
-const COLORS = ['#0f172a', '#dc2626', '#2563eb', '#16a34a'];
+const COLORS = ['#0f2d3a', '#b3261e', '#0d8a7b', '#52646d'];
 
 export function sanitizeStrokes(raw: unknown): CanvasStroke[] {
   if (!Array.isArray(raw)) return [];
@@ -25,7 +27,7 @@ export function sanitizeStrokes(raw: unknown): CanvasStroke[] {
     if (pts.length === 0) continue;
     clean.push({
       id: typeof candidate.id === 'string' ? candidate.id : `s_${clean.length}`,
-      color: typeof candidate.color === 'string' ? candidate.color : '#0f172a',
+      color: typeof candidate.color === 'string' ? candidate.color : '#0f2d3a',
       width: typeof candidate.width === 'number' && candidate.width > 0 && candidate.width <= 24 ? candidate.width : 2.5,
       points: pts,
     });
@@ -40,9 +42,10 @@ export const CanvasOverlay: React.FC<CanvasOverlayProps> = ({
   customImageBase64,
   readOnly = false,
 }) => {
+  const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [drawing, setDrawing] = useState(false);
-  const [color, setColor] = useState('#dc2626');
+  const [color, setColor] = useState('#b3261e');
   const [width, setWidth] = useState(2.5);
   const [erasing, setErasing] = useState(false);
   const activeStrokeRef = useRef<CanvasStroke | null>(null);
@@ -115,24 +118,24 @@ export const CanvasOverlay: React.FC<CanvasOverlayProps> = ({
   return (
     <div className="space-y-2">
       {!readOnly && (
-        <div className="no-print flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs">
+        <div className="no-print flex flex-wrap items-center gap-2 rounded border border-hairline bg-muted px-2.5 py-1.5 text-xs">
           <button
             type="button"
             onClick={() => setErasing(false)}
             className={`inline-flex items-center gap-1 rounded px-2 py-1 font-medium ${
-              !erasing ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-200'
+              !erasing ? 'bg-accent text-white' : 'text-ink-soft hover:bg-subtle'
             }`}
           >
-            <Pen className="h-3.5 w-3.5" /> Dibujar
+            <Pen className="h-3.5 w-3.5" /> {t('editor.canvasDraw')}
           </button>
           <button
             type="button"
             onClick={() => setErasing(true)}
             className={`inline-flex items-center gap-1 rounded px-2 py-1 font-medium ${
-              erasing ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-200'
+              erasing ? 'bg-accent text-white' : 'text-ink-soft hover:bg-subtle'
             }`}
           >
-            <Eraser className="h-3.5 w-3.5" /> Borrar
+            <Eraser className="h-3.5 w-3.5" /> {t('editor.canvasErase')}
           </button>
           <div className="flex items-center gap-1.5 pl-1">
             {COLORS.map((c) => (
@@ -145,46 +148,46 @@ export const CanvasOverlay: React.FC<CanvasOverlayProps> = ({
                 }}
                 style={{ backgroundColor: c }}
                 className={`h-4 w-4 rounded-full border-2 ${
-                  color === c && !erasing ? 'border-slate-900 scale-110' : 'border-white'
+                  color === c && !erasing ? 'border-ink scale-110' : 'border-white'
                 }`}
-                aria-label={`Color ${c}`}
+                aria-label={t('editor.canvasColor', { color: c })}
               />
             ))}
           </div>
-          <input
-            type="range"
-            min={1.5}
-            max={6}
-            step={0.5}
-            value={width}
-            onChange={(e) => setWidth(Number(e.target.value))}
-            className="w-16 accent-slate-900"
-            title="Grosor"
-          />
+          <div className="w-28">
+            <RangeField
+              label={t('editor.canvasWidth')}
+              min={1.5}
+              max={6}
+              step={0.5}
+              value={width}
+              onChange={setWidth}
+            />
+          </div>
           <div className="ml-auto flex items-center gap-1">
             <button
               type="button"
               onClick={() => onChange(sanitizeStrokes(strokes).slice(0, -1))}
-              className="inline-flex items-center gap-1 rounded px-2 py-1 text-slate-600 hover:bg-slate-200"
+              className="inline-flex items-center gap-1 rounded px-2 py-1 text-ink-soft hover:bg-subtle"
             >
-              <Undo2 className="h-3.5 w-3.5" /> Deshacer
+              <Undo2 className="h-3.5 w-3.5" /> {t('editor.canvasUndo')}
             </button>
             <button
               type="button"
               onClick={() => onChange([])}
-              className="inline-flex items-center gap-1 rounded px-2 py-1 text-red-600 hover:bg-red-50"
+              className="inline-flex items-center gap-1 rounded px-2 py-1 text-danger hover:bg-danger-soft"
             >
-              <Trash2 className="h-3.5 w-3.5" /> Limpiar
+              <Trash2 className="h-3.5 w-3.5" /> {t('editor.canvasClear')}
             </button>
           </div>
         </div>
       )}
 
-      <div className="relative overflow-hidden rounded-lg border border-slate-300 bg-white">
+      <div className="relative overflow-hidden rounded border border-hairline bg-white">
         {customImageBase64 ? (
           <img
             src={customImageBase64}
-            alt="Diagrama clínico"
+            alt={t('editor.canvasImageAlt')}
             className="pointer-events-none block h-[220px] w-full object-contain select-none"
           />
         ) : (
@@ -193,15 +196,15 @@ export const CanvasOverlay: React.FC<CanvasOverlayProps> = ({
             className="pointer-events-none block h-[220px] w-full select-none"
           >
             {preset === 'eyes_od_oi' && (
-              <g stroke="#94a3b8" strokeWidth="1.5" fill="none">
-                <text x="140" y="26" textAnchor="middle" fill="#475569" fontSize="13" fontWeight="600" stroke="none">
-                  O.D (Derecho)
+              <g stroke="#d9e4e8" strokeWidth="1.5" fill="none">
+                <text x="140" y="26" textAnchor="middle" fill="#52646d" fontSize="13" fontWeight="600" stroke="none">
+                  {t('editor.diagramEyeRight')}
                 </text>
                 <ellipse cx="140" cy="115" rx="90" ry="52" />
                 <circle cx="140" cy="115" r="30" />
                 <circle cx="140" cy="115" r="11" />
-                <text x="420" y="26" textAnchor="middle" fill="#475569" fontSize="13" fontWeight="600" stroke="none">
-                  O.I (Izquierdo)
+                <text x="420" y="26" textAnchor="middle" fill="#52646d" fontSize="13" fontWeight="600" stroke="none">
+                  {t('editor.diagramEyeLeft')}
                 </text>
                 <ellipse cx="420" cy="115" rx="90" ry="52" />
                 <circle cx="420" cy="115" r="30" />
@@ -209,15 +212,15 @@ export const CanvasOverlay: React.FC<CanvasOverlayProps> = ({
               </g>
             )}
             {preset === 'fields_quadrant' && (
-              <g stroke="#94a3b8" strokeWidth="1.5" fill="none">
-                <text x="145" y="24" textAnchor="middle" fill="#475569" fontSize="13" fontWeight="600" stroke="none">
-                  Campo Visual O.D
+              <g stroke="#d9e4e8" strokeWidth="1.5" fill="none">
+                <text x="145" y="24" textAnchor="middle" fill="#52646d" fontSize="13" fontWeight="600" stroke="none">
+                  {t('editor.diagramFieldRight')}
                 </text>
                 <circle cx="145" cy="120" r="76" />
                 <line x1="69" y1="120" x2="221" y2="120" />
                 <line x1="145" y1="44" x2="145" y2="196" />
-                <text x="415" y="24" textAnchor="middle" fill="#475569" fontSize="13" fontWeight="600" stroke="none">
-                  Campo Visual O.I
+                <text x="415" y="24" textAnchor="middle" fill="#52646d" fontSize="13" fontWeight="600" stroke="none">
+                  {t('editor.diagramFieldLeft')}
                 </text>
                 <circle cx="415" cy="120" r="76" />
                 <line x1="339" y1="120" x2="491" y2="120" />
@@ -225,7 +228,7 @@ export const CanvasOverlay: React.FC<CanvasOverlayProps> = ({
               </g>
             )}
             {preset === 'blank' && (
-              <g stroke="#e2e8f0" strokeWidth="1">
+              <g stroke="#e7eff2" strokeWidth="1">
                 {Array.from({ length: 9 }).map((_, i) => (
                   <line key={`h-${i}`} x1="0" y1={(i + 1) * 22} x2={W} y2={(i + 1) * 22} />
                 ))}

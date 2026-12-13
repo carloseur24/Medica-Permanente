@@ -1,3 +1,5 @@
+import { translate as t } from '../i18n';
+
 /**
  * Detects iOS / iPadOS browsers running outside standalone Home Screen mode,
  * where Safari may evict local site data after 7 days of inactivity.
@@ -15,7 +17,19 @@ export function isIosNonStandaloneBrowser(
 }
 
 export const IOS_INSTALL_WARNING_COPY = {
-  title: 'Agrega Medica Permanente a tu pantalla de inicio en iPhone/iPad',
-  body: 'Si solo abres esta página desde el navegador, tu iPhone puede limpiar las historias guardadas tras 7 días sin usarla. Toca el botón Compartir y elige "Agregar a pantalla de inicio" para mantener tu consultorio protegido.',
-  dismiss: 'Entendido',
-} as const;
+  get title() {
+    return t('iosInstall.title');
+  },
+  get body() {
+    return t('iosInstall.body');
+  },
+  get dismiss() {
+    return t('iosInstall.dismiss');
+  },
+  get shareStep() {
+    return t('iosInstall.shareStep');
+  },
+  get backupCta() {
+    return t('iosInstall.backupCta');
+  },
+};

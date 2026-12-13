@@ -13,8 +13,59 @@ export const BUILTIN_TEMPLATES: TemplateSchema[] = [
   GENERAL_MEDICINE_TEMPLATE,
 ];
 
+/** A professional's own format always starts from the General Medicine base. */
+export const CUSTOM_FORMAT_TEMPLATE_ID = 'custom_format_v1';
+
+/** Free plans may build on the General Medicine base + the extension allowance. */
+export const FREE_FORMAT_BASE_SECTIONS = GENERAL_MEDICINE_TEMPLATE.sections.length;
+
+export function buildCustomFormatTemplate(): TemplateSchema {
+  return {
+    ...GENERAL_MEDICINE_TEMPLATE,
+    id: CUSTOM_FORMAT_TEMPLATE_ID,
+    name: 'Mi formato propio',
+    specialty: 'Formato propio',
+    description:
+      'Tu propio formato clínico partiendo de la base de Medicina General. Agrega las secciones que necesites.',
+  };
+}
+
+export interface TemplateChoice {
+  id: string;
+  label: string;
+  specialty: string;
+  hint: string;
+  requiresPro?: boolean;
+}
+
+export function listTemplateChoices(): TemplateChoice[] {
+  return [
+    ...BUILTIN_TEMPLATES.map((t) => ({
+      id: t.id,
+      label: t.name,
+      specialty: t.specialty,
+      hint: t.description,
+    })),
+    {
+      id: CUSTOM_FORMAT_TEMPLATE_ID,
+      label: 'Crear mi formato propio',
+      specialty: 'Formato propio',
+      hint: `Parte de las ${FREE_FORMAT_BASE_SECTIONS} secciones de Medicina General y agrega las tuyas.`,
+    },
+  ];
+}
+
 export function getTemplateById(id: string): TemplateSchema {
-  return BUILTIN_TEMPLATES.find((t) => t.id === id) ?? OPTOMETRY_MASTER_TEMPLATE;
+  if (id === CUSTOM_FORMAT_TEMPLATE_ID) return buildCustomFormatTemplate();
+  return BUILTIN_TEMPLATES.find((t) => t.id === id) ?? GENERAL_MEDICINE_TEMPLATE;
+}
+
+export function getTemplateLabel(id: string): string {
+  return getTemplateById(id).name;
+}
+
+export function getTemplateSpecialty(id: string): string {
+  return getTemplateById(id).specialty;
 }
 
 export function extensionToSection(ext: CustomFieldExtension): TemplateSection {
@@ -38,7 +89,7 @@ export function extensionToSection(ext: CustomFieldExtension): TemplateSection {
       kind: 'matrix_table',
       allowComments: true,
       matrix: {
-        rows: ['O.D', 'O.I'],
+        rows: ext.rows && ext.rows.length > 0 ? ext.rows : ['Opción 1', 'Opción 2'],
         columns: ext.options && ext.options.length > 0 ? ext.options : ['Valor', 'Referencia', 'Nota'],
       },
       isCustomExtension: true,
