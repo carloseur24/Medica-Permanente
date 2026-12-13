@@ -1,149 +1,275 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import {
-  FilePlus2,
-  Lock,
-  Plus,
-  Search,
-  Settings,
-  Sparkles,
-  UserPlus,
-  Wifi,
-  WifiOff,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import type {
   Consultation,
   CustomFieldExtension,
   DoctorSettings,
   Patient,
+  PatientFormValues,
 } from './types';
 import {
-  DEFAULT_DOCTOR_SETTINGS,
-  getDoctorSettings,
+  DEFAULT_DOCTOR_IDENTITY,
+  DEFAULT_DOCTOR_PREFERENCES,
   getVaultMeta,
-  listAllConsultations,
-  listCustomExtensions,
-  listPatients,
-  saveConsultation,
-  saveCustomExtension,
-  saveDoctorSettings,
-  savePatient,
+  saveVaultMeta,
 } from './db/dexie';
-import { seedDemoData } from './db/demoSeed';
-import type { VaultMetaRecord } from './crypto/vault';
-import { BUILTIN_TEMPLATES } from './templates/extensions';
+import { generateVaultId, type VaultMetaRecord } from './crypto/vault';
+import { getTemplateById } from './templates/extensions';
+import { ensureFirstRunPatient } from './db/firstRun';
+import { BrandMark } from './components/ui/BrandMark';
+import { isOnboardingComplete, markOnboardingComplete } from './lib/onboarding';
+import { preloadDriveAuth } from './lib/googleDrive';
+import {
+  clearSession,
+  persistSession,
+  restoreSession,
+  startInactivityWatch,
+} from './lib/session';
+import { rememberTemplateUse } from './lib/recentTemplates';
+import {
+  queryKeys,
+  useAddExtension,
+  useConsultationCountsQuery,
+  useConsultationsQuery,
+  useCreateConsultation,
+  useCreatePatient,
+  useDeleteConsultation,
+  useDeletePatient,
+  useExtensionsQuery,
+  useIdentityQuery,
+  usePatientDraft,
+  usePatientsQuery,
+  usePreferencesQuery,
+  useSaveConsultation,
+  useSaveSettings,
+  useUpdatePatient,
+} from './hooks/useClinic';
+import { AppShell, type NavKey } from './components/layout/AppShell';
+import { LandingView } from './components/onboarding/LandingView';
+import { OnboardingWizard } from './components/onboarding/OnboardingWizard';
 import { VaultLockScreen } from './components/auth/VaultLockScreen';
+import { PatientsPage } from './components/patients/PatientsPage';
+import { PatientDetailPage } from './components/patients/PatientDetailPage';
 import { ConsultationWorkspace } from './components/editor/ConsultationWorkspace';
-import { SettingsAndPlansView } from './components/settings/SettingsAndPlansView';
-import { IosInstallGuard } from './components/ui/IosInstallGuard';
+import { SettingsAndPlansView, type SettingsTab } from './components/settings/SettingsAndPlansView';
 import { BetaBanner } from './components/ui/BetaBanner';
+import { DriveAutoBackup } from './components/ui/DriveAutoBackup';
+import { DriveRestorePrompt } from './components/ui/DriveRestorePrompt';
+import { IosInstallGuard } from './components/ui/IosInstallGuard';
+import { LegalPage } from './components/legal/LegalPage';
+import { LegalAcceptance } from './components/legal/LegalAcceptance';
+import { acceptLegal, hasAcceptedLegal } from './lib/legalAcceptance';
+import { LEGAL_DOCUMENTS, type LegalDocumentId } from './legal/legalDocuments';
+
+/**
+ * The two public documents. These URLs are the contract handed to Google's
+ * OAuth review and must return the document on a cold browser: they are frozen
+ * once the consent screen is published. The text itself lives in
+ * `src/legal/legalDocuments.ts` and is never retyped here.
+ */
+const PUBLIC_LEGAL_ROUTES: Record<string, LegalDocumentId> = {
+  '/privacidad': 'privacidad',
+  '/terminos': 'terminos',
+};
+
+type View =
+  | { name: 'patients' }
+  | { name: 'patient'; patientId: string }
+  | { name: 'consultation'; patientId: string; consultationId: string }
+  | { name: 'settings'; tab: SettingsTab };
 
 export const App: React.FC = () => {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const [vaultMeta, setVaultMeta] = useState<VaultMetaRecord | undefined>(undefined);
   const [metaLoaded, setMetaLoaded] = useState(false);
+  /*
+   * Read from storage in the initialiser, before the first paint: the consent
+   * door is closed for a doctor whose acceptance is missing or was written for
+   * an older legal version, whether or not a vault already exists.
+   */
+  const [legalAccepted, setLegalAccepted] = useState<boolean>(() => hasAcceptedLegal());
   const [dek, setDek] = useState<CryptoKey | null>(null);
+  const [phase, setPhase] = useState<'landing' | 'wizard'>('landing');
+  const [view, setView] = useState<View>({ name: 'patients' });
   const [online, setOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
 
-  const [settings, setSettings] = useState<DoctorSettings>(DEFAULT_DOCTOR_SETTINGS);
-  const [patients, setPatients] = useState<Patient[]>([]);
-  const [consultations, setConsultations] = useState<Consultation[]>([]);
-  const [extensions, setExtensions] = useState<CustomFieldExtension[]>([]);
+  /*
+   * Public legal pages come before every gate below. Google's OAuth review
+   * opens /privacidad (and /terminos) on a browser with no vault at all, and the
+   * SPA rewrite in netlify.toml always serves the shell — so the document has to
+   * win over the landing, the wizard and the lock screen. No router: the
+   * pathname is read once, the trailing slash is normalised, and every other
+   * path falls through to the app below.
+   */
+  const legalDocument = useMemo(() => {
+    const path = window.location.pathname.replace(/\/+$/, '').toLowerCase() || '/';
+    const id = PUBLIC_LEGAL_ROUTES[path];
+    return id ? LEGAL_DOCUMENTS[id] : null;
+  }, []);
 
-  const [activeTab, setActiveTab] = useState<'patients' | 'settings' | 'plans'>('patients');
-  const [search, setSearch] = useState('');
-  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
-  const [activeConsultation, setActiveConsultation] = useState<Consultation | null>(null);
-  const [showNewPatient, setShowNewPatient] = useState(false);
-  const [newPat, setNewPat] = useState({ fullName: '', cedula: '', age: '', phone: '', occupation: '' });
+  const patientsQuery = usePatientsQuery(dek);
+  const consultationsQuery = useConsultationsQuery(dek);
+  const identityQuery = useIdentityQuery(dek);
+  const preferencesQuery = usePreferencesQuery(!legalDocument);
+  const countsQuery = useConsultationCountsQuery(dek);
+  const extensionsQuery = useExtensionsQuery(dek);
 
+  const createPatient = useCreatePatient(dek);
+  const updatePatient = useUpdatePatient(dek);
+  const deletePatient = useDeletePatient(dek);
+  const createConsultation = useCreateConsultation(dek);
+  const saveConsultation = useSaveConsultation(dek);
+  const deleteConsultationMutation = useDeleteConsultation(dek);
+  const saveSettings = useSaveSettings(dek);
+  const addExtension = useAddExtension(dek);
+  const drafts = usePatientDraft(dek);
+
+  const patients = patientsQuery.data ?? [];
+  const consultations = consultationsQuery.data ?? [];
+  const extensions = extensionsQuery.data ?? [];
+  const preferences = preferencesQuery.data ?? DEFAULT_DOCTOR_PREFERENCES;
+  const identity = identityQuery.data ?? DEFAULT_DOCTOR_IDENTITY;
+  const settings = useMemo(() => ({ ...identity, ...preferences }), [identity, preferences]);
+
+  /* ---------- boot: metadata + session (reload never logs you out) ---------- */
   useEffect(() => {
-    getVaultMeta().then((m) => {
-      setVaultMeta(m);
+    let active = true;
+    // A public legal page needs no vault, no Drive client and no session. It is
+    // read by strangers with empty storage; warming any of that would only put
+    // a Google request on the page that describes it.
+    if (legalDocument) return;
+    preloadDriveAuth();
+    const boot = async () => {
+      let meta = await getVaultMeta();
+      if (!active) return;
+      // Vaults created before the ID existed get one on the next open, so
+      // every backup from now on carries a stable, readable vault handle.
+      if (meta && !meta.vaultId) {
+        meta = { ...meta, vaultId: generateVaultId() };
+        await saveVaultMeta(meta);
+      }
+      setVaultMeta(meta);
+      if (meta && !isOnboardingComplete()) markOnboardingComplete();
+      if (meta) {
+        const restored = await restoreSession();
+        if (active && restored) {
+          setDek(restored);
+          await ensureFirstRunPatient(restored);
+        }
+      }
       setMetaLoaded(true);
-    });
+    };
+    void boot();
+
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
+      active = false;
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, []);
+  }, [legalDocument]);
 
-  const refreshData = useCallback(async (key: CryptoKey) => {
-    const [s, p, c, exts] = await Promise.all([
-      getDoctorSettings(key),
-      listPatients(key),
-      listAllConsultations(key),
-      listCustomExtensions(key),
-    ]);
-    setSettings(s);
-    setPatients(p);
-    setConsultations(c);
-    setExtensions(exts);
-  }, []);
+  /* ---------- 30-minute inactivity lock ---------- */
+  useEffect(() => {
+    if (!dek) return;
+    return startInactivityWatch(() => {
+      clearSession();
+      setDek(null);
+      setView({ name: 'patients' });
+      // The query cache holds the decrypted arrays; dropping it is what makes
+      // the lock actually forget patient data instead of only hiding it.
+      queryClient.clear();
+    });
+  }, [dek, queryClient]);
+
+  const lockNow = useCallback(() => {
+    clearSession();
+    setDek(null);
+    setView({ name: 'patients' });
+    // Same reason as the inactivity path: no decrypted rows may outlive the lock.
+    queryClient.clear();
+  }, [queryClient]);
+
+  const handleLegalAccepted = useCallback(() => {
+    acceptLegal();
+    // `acceptLegal()` never throws. If the browser refused the write, this
+    // session still proceeds on the state below and the next visit asks again —
+    // a repeat prompt beats a permanent lockout. Re-read the record so the
+    // failure is reported instead of silently swallowed.
+    if (!hasAcceptedLegal()) {
+      toast(t('legal.accept.notSaved'), { duration: 8000 });
+    }
+    setLegalAccepted(true);
+  }, [t]);
 
   const handleUnlocked = async (key: CryptoKey, meta: VaultMetaRecord) => {
+    markOnboardingComplete();
     setVaultMeta(meta);
     setDek(key);
-    await refreshData(key);
+    setView({ name: 'patients' });
+    await persistSession(key);
+    await ensureFirstRunPatient(key);
   };
 
-  if (!metaLoaded) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-300">
-        Cargando Medica Permanente...
-      </div>
-    );
-  }
+  const consultationCounts = countsQuery.data ?? {};
 
-  if (!dek) {
-    return <VaultLockScreen vaultMeta={vaultMeta} onUnlocked={handleUnlocked} />;
-  }
+  const navigate = (key: NavKey) => {
+    if (key === 'patients') setView({ name: 'patients' });
+    else setView({ name: 'settings', tab: 'professional' });
+  };
 
-  const handleCreatePatient = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreatePatient = async (values: PatientFormValues) => {
+    if (!dek) return;
     const now = new Date().toISOString();
-    const created = await savePatient(dek, {
+    const created = await createPatient.mutateAsync({
       id: `pat_${Date.now()}`,
-      fullName: newPat.fullName.trim(),
-      cedula: newPat.cedula.trim(),
-      age: newPat.age.trim(),
-      phone: newPat.phone.trim(),
-      occupation: newPat.occupation.trim(),
+      ...values,
       createdAt: now,
       updatedAt: now,
     });
-    setNewPat({ fullName: '', cedula: '', age: '', phone: '', occupation: '' });
-    setShowNewPatient(false);
-    await refreshData(dek);
-    setSelectedPatient(created);
+    toast.success(t('toast.patientCreated'));
+    setView({ name: 'patient', patientId: created.id });
+  };
+
+  const handleUpdatePatient = async (patientId: string, values: PatientFormValues) => {
+    const current = patients.find((p) => p.id === patientId);
+    if (!current) return;
+    await updatePatient.mutateAsync({ ...current, ...values });
+    toast.success(t('toast.patientUpdated'));
   };
 
   const handleCreateConsultation = async (patient: Patient, templateId: string) => {
+    if (!dek) return;
+    rememberTemplateUse(templateId);
+    const template = getTemplateById(templateId);
     const now = new Date().toISOString();
-    const count = consultations.length + 1;
-    const prefix = templateId.startsWith('optometry') ? 'OPT' : 'MED';
-    const created = await saveConsultation(dek, {
+    const prefix =
+      templateId === 'optometry_master_v1' ? 'OPT' : templateId === 'custom_format_v1' ? 'PRO' : 'MED';
+    const sequence = consultations.filter((c) => c.patientId === patient.id).length + 1;
+
+    const created = await createConsultation.mutateAsync({
       id: `cons_${Date.now()}`,
       patientId: patient.id,
-      historyNumber: `${prefix}-2026-${String(count).padStart(3, '0')}`,
-      templateId,
+      historyNumber: `${prefix}-${now.slice(0, 4)}-${String(sequence).padStart(3, '0')}`,
+      templateId: template.id,
       consultationDate: now.slice(0, 10),
       doctorSnapshot: {
         fullName: settings.fullName,
-        specialty: settings.specialty,
+        specialty: template.specialty || settings.specialty,
         university: settings.university,
         certifications: settings.certifications,
         registryId: settings.registryId,
         clinicName: settings.clinicName,
         clinicPhone: settings.clinicPhone,
         clinicAddress: settings.clinicAddress,
-        watermarkBase64: settings.watermarkBase64,
-        watermarkOpacity: settings.watermarkOpacity,
-        defaultFontFamily: settings.defaultFontFamily,
       },
       values: {},
       drawings: {},
@@ -152,284 +278,233 @@ export const App: React.FC = () => {
       createdAt: now,
       updatedAt: now,
     });
-    await refreshData(dek);
-    setSelectedPatient(patient);
-    setActiveConsultation(created);
+
+    toast.success(t('toast.historyCreated'));
+    setView({ name: 'consultation', patientId: patient.id, consultationId: created.id });
   };
 
-  const filteredPatients = patients.filter((p) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return p.fullName.toLowerCase().includes(q) || p.cedula.toLowerCase().includes(q);
-  });
+  /* ------------------------------ render ------------------------------ */
+
+  // Resolved before `metaLoaded`, `vaultMeta` and `dek`: no vault may stand
+  // between a reviewer and the policy. Every other path falls through below.
+  if (legalDocument) {
+    return <LegalPage doc={legalDocument} />;
+  }
+
+  if (!metaLoaded) {
+    return (
+      <div className="page-fill flex flex-col items-center justify-center gap-3 bg-canvas text-sm text-ink-muted">
+        <BrandMark variant="isotipo" decorative className="h-12 w-12" />
+        {t('app.boot')}
+      </div>
+    );
+  }
+
+  /*
+   * The consent door sits above the vault, not inside onboarding: an existing
+   * doctor (with a vault and a session) must also accept a current or updated
+   * document before the lock screen or the patient list appears.
+   */
+  if (!legalAccepted) {
+    return <LegalAcceptance onAccepted={handleLegalAccepted} />;
+  }
+
+  if (!vaultMeta) {
+    return (
+      <>
+        <LandingView
+          hasAccount={false}
+          onStart={() => setPhase('wizard')}
+          onOpenExisting={() => setPhase('wizard')}
+        />
+        {phase === 'wizard' && (
+          <OnboardingWizard
+            onCancel={async () => {
+              const existing = await getVaultMeta();
+              if (existing) {
+                markOnboardingComplete();
+                setVaultMeta(existing);
+              }
+              setPhase('landing');
+            }}
+            onComplete={async (key, meta) => {
+              await handleUnlocked(key, meta);
+            }}
+          />
+        )}
+        <DriveRestorePrompt />
+      </>
+    );
+  }
+
+  if (!dek) {
+    return (
+      <VaultLockScreen
+        vaultMeta={vaultMeta}
+        onUnlocked={(key, meta) => {
+          void handleUnlocked(key, meta);
+        }}
+      />
+    );
+  }
+
+  const activeNav: NavKey = view.name === 'settings' ? 'settings' : 'patients';
+
+  const renderContent = () => {
+    if (patientsQuery.isLoading || consultationsQuery.isLoading || identityQuery.isLoading) {
+      return <p className="text-sm text-ink-muted">{t('app.loading')}</p>;
+    }
+
+    if (view.name === 'settings') {
+      return (
+        <SettingsAndPlansView
+          settings={settings}
+          vaultMeta={vaultMeta}
+          dek={dek}
+          initialTab={view.tab}
+          onSaveSettings={async (next: DoctorSettings) => {
+            await saveSettings.mutateAsync(next);
+          }}
+          onVaultMetaChange={async (meta) => {
+            await saveVaultMeta(meta);
+            setVaultMeta(meta);
+          }}
+          onBackupImported={async () => {
+            // A restored bundle replaces identity and preferences too.
+            await Promise.all([
+              patientsQuery.refetch(),
+              consultationsQuery.refetch(),
+              extensionsQuery.refetch(),
+              identityQuery.refetch(),
+              preferencesQuery.refetch(),
+              countsQuery.refetch(),
+            ]);
+          }}
+        />
+      );
+    }
+
+    if (view.name === 'consultation') {
+      const patient = patients.find((p) => p.id === view.patientId);
+      const consultation = consultations.find((c) => c.id === view.consultationId);
+      if (!patient || !consultation) {
+        return (
+          <div className="surface text-sm text-ink-soft">
+            {t('errors.historyGone')}{' '}
+            <button
+              type="button"
+              className="font-semibold text-accent-ink hover:underline"
+              onClick={() => setView({ name: 'patients' })}
+            >
+              {t('errors.backToPatients')}
+            </button>
+          </div>
+        );
+      }
+      return (
+        <ConsultationWorkspace
+          consultation={consultation}
+          patient={patient}
+          settings={settings}
+          watermarkBase64={identity.watermarkBase64}
+          watermarkOpacity={preferences.watermarkOpacity}
+          extensions={extensions.filter((e) => e.templateId === consultation.templateId)}
+          onSaveConsultation={async (next: Consultation) => {
+            try {
+              await saveConsultation.mutateAsync(next);
+            } catch {
+              /* A full device or a blocked quota must never look like success. */
+              toast.error(t('toast.settingsSaveFailed'));
+            }
+          }}
+          onAddExtension={async (ext: CustomFieldExtension) => {
+            await addExtension.mutateAsync(ext);
+          }}
+          onDeleteConsultation={async () => {
+            await deleteConsultationMutation.mutateAsync(consultation.id);
+            toast.success(t('toast.historyDeleted'));
+            setView({ name: 'patient', patientId: patient.id });
+          }}
+          onBack={() => setView({ name: 'patient', patientId: patient.id })}
+          onOpenPlans={() => setView({ name: 'settings', tab: 'plans' })}
+        />
+      );
+    }
+
+    if (view.name === 'patient') {
+      const patient = patients.find((p) => p.id === view.patientId);
+      if (!patient) {
+        return (
+          <div className="surface text-sm text-ink-soft">
+            {t('errors.patientGone')}{' '}
+            <button
+              type="button"
+              className="font-semibold text-accent-ink hover:underline"
+              onClick={() => setView({ name: 'patients' })}
+            >
+              {t('errors.backToPatients')}
+            </button>
+          </div>
+        );
+      }
+      return (
+        <PatientDetailPage
+          patient={patient}
+          consultations={consultations.filter((c) => c.patientId === patient.id)}
+          drafts={drafts}
+          onBack={() => setView({ name: 'patients' })}
+          onCreateHistory={(templateId) => void handleCreateConsultation(patient, templateId)}
+          onOpenConsultation={(consultation) =>
+            setView({ name: 'consultation', patientId: patient.id, consultationId: consultation.id })
+          }
+          onDeleteConsultation={async (consultation) => {
+            await deleteConsultationMutation.mutateAsync(consultation.id);
+            toast.success(t('toast.historyDeleted'));
+          }}
+          onUpdatePatient={async (values) => {
+            await handleUpdatePatient(patient.id, values);
+          }}
+          onDeletePatient={async () => {
+            await deletePatient.mutateAsync(patient.id);
+            toast.success(t('toast.patientDeleted'));
+            setView({ name: 'patients' });
+          }}
+        />
+      );
+    }
+
+    return (
+      <PatientsPage
+        patients={patients}
+        consultationCounts={consultationCounts}
+        drafts={drafts}
+        onCreatePatient={handleCreatePatient}
+        onOpenPatient={(patient) => setView({ name: 'patient', patientId: patient.id })}
+        onDeletePatient={async (patient) => {
+          await deletePatient.mutateAsync(patient.id);
+          toast.success(t('toast.patientDeleted'));
+        }}
+      />
+    );
+  };
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* App Header */}
-      <header className="no-print border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">
-              MP
-            </div>
-            <div>
-              <p className="text-sm font-bold leading-tight text-slate-900">Medica Permanente</p>
-              <p className="flex items-center gap-1 text-[11px] text-slate-500">
-                {online ? (
-                  <>
-                    <Wifi className="h-3 w-3 text-emerald-600" /> En línea (guardado local activo)
-                  </>
-                ) : (
-                  <>
-                    <WifiOff className="h-3 w-3 text-amber-600" /> Sin señal — trabajando 100% offline
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveConsultation(null);
-                setActiveTab('patients');
-              }}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-                activeTab === 'patients' && !activeConsultation
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Pacientes
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveConsultation(null);
-                setActiveTab('settings');
-              }}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-                activeTab === 'settings'
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              <Settings className="h-3.5 w-3.5" /> Config
-            </button>
-            <button
-              type="button"
-              onClick={() => setDek(null)}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
-              title="Bloquear consultorio"
-            >
-              <Lock className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl px-4 py-5">
-        <BetaBanner onOpenPlans={() => { setActiveConsultation(null); setActiveTab('plans'); }} />
-        <IosInstallGuard onOpenPlans={() => { setActiveConsultation(null); setActiveTab('plans'); }} />
-        {activeConsultation && selectedPatient ? (
-          <ConsultationWorkspace
-            consultation={activeConsultation}
-            patient={selectedPatient}
-            settings={settings}
-            extensions={extensions.filter((e) => e.templateId === activeConsultation.templateId)}
-            onSaveConsultation={async (next) => {
-              const saved = await saveConsultation(dek, next);
-              setActiveConsultation(saved);
-              await refreshData(dek);
-            }}
-            onAddExtension={async (ext) => {
-              await saveCustomExtension(dek, ext);
-              await refreshData(dek);
-            }}
-            onBack={() => setActiveConsultation(null)}
-            onOpenPlans={() => {
-              setActiveConsultation(null);
-              setActiveTab('plans');
-            }}
-          />
-        ) : activeTab === 'settings' || activeTab === 'plans' ? (
-          <SettingsAndPlansView
-            settings={settings}
-            initialTab={activeTab === 'plans' ? 'plans' : 'settings'}
-            onSaveSettings={async (next) => {
-              const saved = await saveDoctorSettings(dek, next);
-              setSettings(saved);
-            }}
-            onBackupImported={() => refreshData(dek)}
-          />
-        ) : (
-          <div className="space-y-4">
-            {/* Search & Actions */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[220px]">
-                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar paciente por nombre o cédula..."
-                  className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-slate-900 focus:outline-none"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowNewPatient(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-              >
-                <UserPlus className="h-4 w-4" /> Nuevo paciente
-              </button>
-              {patients.length === 0 && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await seedDemoData(dek, settings);
-                    await refreshData(dek);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-blue-300 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
-                >
-                  <Sparkles className="h-4 w-4" /> Cargar demo Opti Rápido
-                </button>
-              )}
-            </div>
-
-            {filteredPatients.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-                No hay pacientes registrados aún. Crea el primero o carga los casos de demostración.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {filteredPatients.map((p) => {
-                  const patCons = consultations.filter((c) => c.patientId === p.id);
-                  return (
-                    <div
-                      key={p.id}
-                      className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-                    >
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <p className="text-base font-bold text-slate-900">{p.fullName}</p>
-                          <p className="text-xs text-slate-500">
-                            {p.cedula} · {p.age ? `${p.age} años` : ''} {p.phone ? `· ${p.phone}` : ''}
-                          </p>
-                        </div>
-                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
-                          {patCons.length} consultas
-                        </span>
-                      </div>
-
-                      {patCons.length > 0 && (
-                        <div className="space-y-1.5">
-                          {patCons.map((c) => (
-                            <button
-                              key={c.id}
-                              type="button"
-                              onClick={() => {
-                                setSelectedPatient(p);
-                                setActiveConsultation(c);
-                              }}
-                              className="flex w-full items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-left text-xs hover:border-slate-400 hover:bg-slate-50"
-                            >
-                              <span className="font-semibold text-slate-800">
-                                {c.historyNumber} · {c.consultationDate}
-                              </span>
-                              <span className="text-[11px] font-medium text-blue-600">
-                                Abrir / Reimprimir →
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {BUILTIN_TEMPLATES.map((tpl) => (
-                          <button
-                            key={tpl.id}
-                            type="button"
-                            onClick={() => handleCreateConsultation(p, tpl.id)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800"
-                          >
-                            <FilePlus2 className="h-3.5 w-3.5" /> + {tpl.specialty}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-      </main>
-
-      {/* Modal: New Patient */}
-      {showNewPatient && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <form
-            onSubmit={handleCreatePatient}
-            className="w-full max-w-md space-y-3 rounded-2xl bg-white p-5 shadow-xl"
-          >
-            <h3 className="text-base font-bold text-slate-900">Nuevo paciente</h3>
-            <input
-              required
-              value={newPat.fullName}
-              onChange={(e) => setNewPat({ ...newPat, fullName: e.target.value })}
-              placeholder="Nombre y Apellido"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                required
-                value={newPat.cedula}
-                onChange={(e) => setNewPat({ ...newPat, cedula: e.target.value })}
-                placeholder="C.I. (V-00.000.000)"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                value={newPat.age}
-                onChange={(e) => setNewPat({ ...newPat, age: e.target.value })}
-                placeholder="Edad"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                value={newPat.phone}
-                onChange={(e) => setNewPat({ ...newPat, phone: e.target.value })}
-                placeholder="Teléfono"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                value={newPat.occupation}
-                onChange={(e) => setNewPat({ ...newPat, occupation: e.target.value })}
-                placeholder="Ocupación"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowNewPatient(false)}
-                className="rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-              >
-                <Plus className="h-3.5 w-3.5" /> Guardar
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
+    <AppShell
+      activeNav={activeNav}
+      onNavigate={navigate}
+      online={online}
+      onLock={lockNow}
+      banner={<BetaBanner onOpenPlans={() => setView({ name: 'settings', tab: 'plans' })} />}
+    >
+      <div className="space-y-4">
+        <DriveAutoBackup
+          tier={preferences.licenseTier}
+          ready={preferencesQuery.isSuccess}
+        />
+        <IosInstallGuard onOpenPlans={() => setView({ name: 'settings', tab: 'plans' })} />
+        {renderContent()}
+      </div>
+    </AppShell>
   );
 };
 
