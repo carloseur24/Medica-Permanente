@@ -34,7 +34,7 @@ import {
   saveBackupToDrive,
   subscribeDriveState,
 } from '../../lib/googleDrive';
-import { BETA_REWARD_MONTHS, isAutomationAllowed } from '../../templates/config';
+import { BETA_REWARD_MONTHS } from '../../templates/config';
 import { FileField, RangeField, TextField } from '../ui/FormControls';
 import { FIELD_LIMITS } from '../../lib/limits';
 import { ConfirmDeleteModal } from '../ui/ConfirmDeleteModal';
@@ -86,7 +86,6 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
   const driveBackupTime = driveState.lastBackupAt
     ? new Date(driveState.lastBackupAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : '';
-  const proBackupLabel = isAutomationAllowed(settings.licenseTier) && backedUpToday;
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(settings), [form, settings]);
 
   useAutosaveReporter(saveState);
@@ -562,22 +561,25 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
               </div>
             )}
             <div className="space-y-2">
-              {proBackupLabel ? (
+              {backedUpToday && (
                 <p className="flex items-center gap-2 text-sm font-semibold text-ok">
                   <ShieldCheck className="h-4 w-4" />
                   {t('settings.backup.doneToday', { time: driveBackupTime })}
                 </p>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleDriveBackup}
-                  disabled={driveBusy}
-                  className="btn btn-secondary text-sm disabled:opacity-60"
-                >
-                  <CloudUpload className="h-4 w-4" />
-                  {driveBusy ? t('settings.backup.driveSaving') : t('settings.backup.drive')}
-                </button>
               )}
+              <button
+                type="button"
+                onClick={handleDriveBackup}
+                disabled={driveBusy}
+                className="btn btn-secondary text-sm disabled:opacity-60"
+              >
+                <CloudUpload className="h-4 w-4" />
+                {driveBusy
+                  ? t('settings.backup.driveSaving')
+                  : driveState.connected
+                    ? t('settings.backup.driveNow')
+                    : t('settings.backup.drive')}
+              </button>
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={handleExport} className="btn btn-secondary text-sm">
                   <Download className="h-4 w-4" /> {t('settings.backup.export')}
