@@ -2,9 +2,9 @@ import type { TemplateSchema } from '../types';
 
 export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
   id: 'optometry_master_v1',
-  name: 'Historia Clínica de Optometría (Maestra)',
+  name: 'Historia Clínica de Optometría',
   specialty: 'Optometría',
-  description: 'Unifica los formatos Doctor Lente y UNERG: refracción, lensometría, pruebas motoras/visuales con dibujo y contactología.',
+  description: 'Refracción, lensometría, pruebas motoras y visuales con dibujo, y contactología.',
   sections: [
     {
       id: 'motivo_anamnesis',
@@ -12,13 +12,13 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
       kind: 'field_group',
       allowComments: true,
       fields: [
-        { id: 'motivo_consulta', label: 'Motivo de la visita', type: 'textarea', colSpan: 2, placeholder: 'Ej. Visión borrosa de lejos, cefalea al usar computadora...' },
-        { id: 'enfermedades_sist', label: 'Enfermedades sistémicas (APP)', type: 'text', placeholder: 'HTA, Diabetes, Tiroides, Ninguna' },
-        { id: 'medicamentos', label: 'Medicamentos actuales', type: 'text', placeholder: 'Nombre y dosis' },
-        { id: 'alergias', label: 'Alergias', type: 'text', placeholder: 'Medicamentos, gotas, alimentos' },
-        { id: 'antecedente_familiar', label: 'Antecedentes familiares (APF)', type: 'text', placeholder: 'Glaucoma, cataratas, miopía alta' },
-        { id: 'gotas_oftalmicas', label: 'Gotas oftálmicas / lubricantes', type: 'text', placeholder: 'Frecuencia de uso' },
-        { id: 'habitos_pantallas', label: 'Hábitos visuales (PC / TLF / TV / Fuma)', type: 'text', placeholder: 'Ej. 8h PC, no fuma, usa LC' },
+        { id: 'motivo_consulta', label: 'Motivo de la visita', type: 'textarea', colSpan: 2 },
+        { id: 'enfermedades_sist', label: 'Enfermedades sistémicas (APP)', type: 'text' },
+        { id: 'medicamentos', label: 'Medicamentos actuales', type: 'text' },
+        { id: 'alergias', label: 'Alergias', type: 'text' },
+        { id: 'antecedente_familiar', label: 'Antecedentes familiares (APF)', type: 'text' },
+        { id: 'gotas_oftalmicas', label: 'Gotas oftálmicas / lubricantes', type: 'text' },
+        { id: 'habitos_pantallas', label: 'Hábitos visuales (PC / TLF / TV / Fuma)', type: 'text' },
       ],
     },
     {
@@ -27,9 +27,9 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
       kind: 'field_group',
       allowComments: true,
       fields: [
-        { id: 'fecha_ultimo_rx', label: 'Último RX / Revisión', type: 'text', placeholder: 'Mes / Año' },
-        { id: 'operaciones_oculares', label: 'Operaciones o traumas oculares', type: 'text', placeholder: 'Ninguna / Cirugía refractiva...' },
-        { id: 'dp_dnp', label: 'DP / DNP (OD - OI)', type: 'text', placeholder: 'Ej. DP 62 mm (31 / 31)' },
+        { id: 'fecha_ultimo_rx', label: 'Último RX / Revisión', type: 'text' },
+        { id: 'operaciones_oculares', label: 'Operaciones o traumas oculares', type: 'text' },
+        { id: 'dp_dnp', label: 'DP / DNP (OD - OI)', type: 'text' },
         { id: 'ojo_dominante', label: 'Ojo dominante', type: 'select', options: ['O.D (Derecho)', 'O.I (Izquierdo)', 'Alternante'] },
       ],
     },
@@ -41,6 +41,7 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
       allowCanvas: true,
       canvasPreset: 'blank',
       matrix: {
+        rowHeader: 'Ojo',
         rows: ['O.D', 'O.I'],
         columns: ['ESF', 'CIL', 'EJE', 'ADD', 'AV LEJOS', 'AV CERCA', 'AV S/C LEJOS', 'P.H.', 'AV S/C CERCA'],
       },
@@ -51,6 +52,7 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
       kind: 'matrix_table',
       allowComments: true,
       matrix: {
+        rowHeader: 'Ojo',
         rows: ['O.D', 'O.I'],
         columns: ['ESF', 'CIL', 'EJE', 'K1', 'K2'],
       },
@@ -63,16 +65,16 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
       allowCanvas: true,
       canvasPreset: 'eyes_od_oi',
       fields: [
-        { id: 'cover_test_lejos', label: 'Cover Test Lejos RX', type: 'text', placeholder: 'Orto / Exoforia / Endoforia' },
-        { id: 'cover_test_cerca', label: 'Cover Test Cerca RX', type: 'text', placeholder: 'Unilateral / Alternante' },
-        { id: 'pupilas', label: 'Reflejos Pupilares (Directo / Consensual)', type: 'text', placeholder: 'PIRRLA / Normorreactivas' },
-        { id: 'ppc', label: 'P.P.C (Punto Próximo Convergencia)', type: 'text', placeholder: 'Ej. 6 cm / 8 cm' },
-        { id: 'ppa', label: 'P.P.A (Punto Próximo Acomodación)', type: 'text', placeholder: 'Ej. 10 cm' },
+        { id: 'cover_test_lejos', label: 'Cover Test Lejos RX', type: 'text' },
+        { id: 'cover_test_cerca', label: 'Cover Test Cerca RX', type: 'text' },
+        { id: 'pupilas', label: 'Reflejos Pupilares (Directo / Consensual)', type: 'text' },
+        { id: 'ppc', label: 'P.P.C (Punto Próximo Convergencia)', type: 'text' },
+        { id: 'ppa', label: 'P.P.A (Punto Próximo Acomodación)', type: 'text' },
         { id: 'worth', label: 'Luces de Worth', type: 'select', options: ['Fusión (4 luces)', 'Supresión O.I', 'Supresión O.D', 'Diplopía Homónima', 'Diplopía Cruzada'] },
-        { id: 'hirschberg', label: 'Reflejo de Hirschberg', type: 'text', placeholder: 'Centrado en ambos ojos' },
-        { id: 'ishihara', label: 'Test de Ishihara (Color)', type: 'text', placeholder: 'Normal / Discromatopsia' },
-        { id: 'ducciones_versiones', label: 'Ducciones y Versiones', type: 'text', placeholder: 'Conservadas sin restricción' },
-        { id: 'reloj_astigmatismo', label: 'Reloj de Astigmatismo / Duocromo', type: 'text', placeholder: 'Meridiano más nítido / Igualado' },
+        { id: 'hirschberg', label: 'Reflejo de Hirschberg', type: 'text' },
+        { id: 'ishihara', label: 'Test de Ishihara (Color)', type: 'text' },
+        { id: 'ducciones_versiones', label: 'Ducciones y Versiones', type: 'text' },
+        { id: 'reloj_astigmatismo', label: 'Reloj de Astigmatismo / Duocromo', type: 'text' },
       ],
     },
     {
@@ -83,9 +85,9 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
       allowCanvas: true,
       canvasPreset: 'fields_quadrant',
       fields: [
-        { id: 'campos_od', label: 'Confrontación O.D', type: 'text', placeholder: 'Conservado en 4 cuadrantes' },
-        { id: 'campos_oi', label: 'Confrontación O.I', type: 'text', placeholder: 'Conservado en 4 cuadrantes' },
-        { id: 'amsler_obs', label: 'Hallazgos Rejilla de Amsler', type: 'text', placeholder: 'Sin metamorfopsias ni escotomas' },
+        { id: 'campos_od', label: 'Confrontación O.D', type: 'text' },
+        { id: 'campos_oi', label: 'Confrontación O.I', type: 'text' },
+        { id: 'amsler_obs', label: 'Hallazgos Rejilla de Amsler', type: 'text' },
       ],
     },
     {
@@ -94,6 +96,7 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
       kind: 'matrix_table',
       allowComments: true,
       matrix: {
+        rowHeader: 'Ojo',
         rows: ['O.D', 'O.I'],
         columns: ['ESF', 'CIL', 'EJE', 'ADD', 'CERCA', 'AV LEJOS', 'AV CERCA'],
       },
@@ -104,6 +107,7 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
       kind: 'matrix_table',
       allowComments: true,
       matrix: {
+        rowHeader: 'Ojo',
         rows: ['O.D', 'O.I'],
         columns: ['K1', 'K2', 'DHIV', 'SAGITA', 'C.B.', 'DIAM', 'PWR', 'ORx', 'Rx Final', 'LENTE'],
       },
@@ -114,8 +118,8 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
       kind: 'field_group',
       allowComments: true,
       fields: [
-        { id: 'diagnostico', label: 'Diagnóstico (Dx)', type: 'textarea', colSpan: 2, placeholder: 'Ej. Astigmatismo miópico compuesto AO + Presbicia' },
-        { id: 'tratamiento', label: 'Tratamiento e Indicaciones (Tx)', type: 'textarea', colSpan: 2, placeholder: 'Ej. Lentes progresivos con antirreflejo filtro azul. Control en 12 meses.' },
+        { id: 'diagnostico', label: 'Diagnóstico (Dx)', type: 'textarea', colSpan: 2 },
+        { id: 'tratamiento', label: 'Tratamiento e Indicaciones (Tx)', type: 'textarea', colSpan: 2 },
       ],
     },
     {
