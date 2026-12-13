@@ -472,12 +472,12 @@ export const Eye: React.FC<BrandIconProps> = (p) => (
   </Glyph>
 );
 
-/* Stethoscope: two prongs close onto a stem, the bell is a P-bowl circle. */
+/* Stethoscope: two prongs close onto a stem that ends in the P-bowl chest piece. */
 export const Stethoscope: React.FC<BrandIconProps> = (p) => (
   <Glyph {...p}>
-    <path d="M6.4 3.4v5.4a4.6 4.6 0 0 0 9.2 0V3.4" />
-    <path d="M6.4 3.4h.01M15.6 3.4h.01" />
-    <path d="M11 13.4v2.2a4 4 0 0 0 8 0v-4" />
-    <circle cx="19" cy="9.6" r="2" />
+    <path d="M6.8 3.2v4.6a4.2 4.2 0 0 0 8.4 0V3.2" />
+    <path d="M6.8 3.2h.01M15.2 3.2h.01" />
+    <path d="M11 12v3.6c0 1.4 1.1 2.4 2.5 2.4h.4" />
+    <circle cx="16.3" cy="18" r="2.4" />
   </Glyph>
 );

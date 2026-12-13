@@ -18,7 +18,7 @@ import {
 } from '../../templates/extensions';
 import { sortByRecentThenName } from '../../lib/recentTemplates';
 import { matchesQuery } from '../../lib/search';
-import { templateDescription, templateName, templateSpecialty } from '../../i18n/templateText';
+import { templateDescription, templateSpecialty } from '../../i18n/templateText';
 import { TextField } from '../ui/FormControls';
 
 interface NewHistoryMenuProps {
@@ -61,8 +61,7 @@ export const NewHistoryMenu: React.FC<NewHistoryMenuProps> = ({ onCreate, disabl
       const isCustom = choice.id === CUSTOM_FORMAT_TEMPLATE_ID;
       return {
         id: choice.id,
-        label: isCustom ? t('newHistory.customLabel') : templateName(t, template),
-        specialty: isCustom ? t('newHistory.customSpecialty') : templateSpecialty(t, template),
+        label: isCustom ? t('newHistory.customLabel') : templateSpecialty(t, template),
         hint: isCustom
           ? t('newHistory.customHint', { count: FREE_FORMAT_BASE_SECTIONS })
           : templateDescription(t, template),
@@ -71,7 +70,7 @@ export const NewHistoryMenu: React.FC<NewHistoryMenuProps> = ({ onCreate, disabl
     });
     const ordered = sortByRecentThenName(all);
     if (!query.trim()) return ordered;
-    return ordered.filter((item) => matchesQuery([item.label, item.specialty, item.hint], query));
+    return ordered.filter((item) => matchesQuery([item.label, item.hint], query));
   }, [query, t]);
 
   return (

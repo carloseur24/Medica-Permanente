@@ -4,7 +4,7 @@ export const GENERAL_MEDICINE_TEMPLATE: TemplateSchema = {
   id: 'general_medicine_v1',
   name: 'Medicina General',
   specialty: 'Medicina General',
-  description: 'Plantilla ágil multi-especialidad para anamnesis, signos vitales, examen físico, diagnóstico y tratamiento.',
+  description: 'Anamnesis, signos vitales, examen físico, diagnóstico y tratamiento.',
   sections: [
     {
       id: 'motivo_enfermedad',

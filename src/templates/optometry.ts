@@ -4,7 +4,7 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
   id: 'optometry_master_v1',
   name: 'Historia Clínica de Optometría',
   specialty: 'Optometría',
-  description: 'Unifica los formatos Doctor Lente y UNERG: refracción, lensometría, pruebas motoras/visuales con dibujo y contactología.',
+  description: 'Refracción, lensometría, pruebas motoras y visuales con dibujo, y contactología.',
   sections: [
     {
       id: 'motivo_anamnesis',

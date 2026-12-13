@@ -238,8 +238,7 @@
     "searchLabel": "Buscar formato de historia",
     "noResults": "Sin resultados para “{{query}}”.",
     "customLabel": "Crear mi formato propio",
-    "customSpecialty": "Formato propio",
-    "customHint": "Parte de Medicina General ({{count}} secciones) y agrega las tuyas.",
+    "customHint": "Parte de las {{count}} secciones de Medicina General y agrega las tuyas.",
     "customName": "Mi formato propio",
     "customDescription": "Tu propio formato clínico partiendo de la base de Medicina General. Agrega las secciones que necesites."
   },
@@ -554,7 +553,7 @@
     "optometry_master_v1": {
       "name": "Historia Clínica de Optometría",
       "specialty": "Optometría",
-      "description": "Unifica los formatos Doctor Lente y UNERG: refracción, lensometría, pruebas motoras/visuales con dibujo y contactología.",
+      "description": "Refracción, lensometría, pruebas motoras y visuales con dibujo, y contactología.",
       "sections": {
         "motivo_anamnesis": "Motivo de Consulta y Salud Personal",
         "historia_ocular": "Historia Ocular Personal",
@@ -571,7 +570,7 @@
     "general_medicine_v1": {
       "name": "Medicina General",
       "specialty": "Medicina General",
-      "description": "Plantilla ágil multi-especialidad para anamnesis, signos vitales, examen físico, diagnóstico y tratamiento.",
+      "description": "Anamnesis, signos vitales, examen físico, diagnóstico y tratamiento.",
       "sections": {
         "motivo_enfermedad": "Anamnesis y Enfermedad Actual",
         "signos_vitales": "Signos Vitales y Antropometría",

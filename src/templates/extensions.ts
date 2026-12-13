@@ -50,7 +50,7 @@ export function listTemplateChoices(): TemplateChoice[] {
       id: CUSTOM_FORMAT_TEMPLATE_ID,
       label: 'Crear mi formato propio',
       specialty: 'Formato propio',
-      hint: `Parte de Medicina General (${FREE_FORMAT_BASE_SECTIONS} secciones) y agrega las tuyas.`,
+      hint: `Parte de las ${FREE_FORMAT_BASE_SECTIONS} secciones de Medicina General y agrega las tuyas.`,
     },
   ];
 }
