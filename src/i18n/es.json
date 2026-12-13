@@ -368,6 +368,7 @@
       "export": "Descargar copia",
       "restore": "Restaurar copia",
       "drive": "Guardar en Google Drive",
+      "driveNow": "Respaldar ahora",
       "driveSaving": "Guardando en tu Drive…",
       "restoreTitle": "Encontramos tu consultorio en Google Drive",
       "restoreBody_one": "Ya existe una copia de seguridad de un consultorio con {{count}} paciente en este Google Drive. Puedes abrirla en este dispositivo y continuar donde lo dejaste. Siempre usaremos la copia más reciente. Si necesitas una copia anterior, usa «Restaurar copia».",

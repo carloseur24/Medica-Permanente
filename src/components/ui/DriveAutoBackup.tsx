@@ -2,28 +2,25 @@ import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { getDriveState, getDueBackups, saveBackupToDrive } from '../../lib/googleDrive';
-import { isAutomationAllowed } from '../../templates/config';
-import type { LicenseTier } from '../../types';
 
 interface DriveAutoBackupProps {
-  tier: LicenseTier;
   ready: boolean;
 }
 
 /**
- * Pro promise: three backups a day, six hours apart, without the doctor
- * thinking about it. On every app open it checks how many 6-hour slots have
+ * Every doctor, free or Pro, gets three backups a day six hours apart once
+ * Drive is connected. On every app open it checks how many 6-hour slots have
  * passed and catches up (never past the 3-per-day cap).
  *
  * Failures stay silent: a doctor opening the app offline must never see an
  * error. Anything still owed is retried on the next visit.
  */
-export const DriveAutoBackup: React.FC<DriveAutoBackupProps> = ({ tier, ready }) => {
+export const DriveAutoBackup: React.FC<DriveAutoBackupProps> = ({ ready }) => {
   const { t } = useTranslation();
   const running = useRef(false);
 
   useEffect(() => {
-    if (!ready || !isAutomationAllowed(tier) || running.current) return;
+    if (!ready || running.current) return;
     const due = getDueBackups(getDriveState());
     if (due <= 0) return;
 
@@ -50,7 +47,7 @@ export const DriveAutoBackup: React.FC<DriveAutoBackupProps> = ({ tier, ready })
     return () => {
       active = false;
     };
-  }, [ready, tier, t]);
+  }, [ready, t]);
 
   return null;
 };
