@@ -2,6 +2,12 @@ import type { CryptoEnvelope } from '../types';
 
 export interface VaultMetaRecord {
   id: 'primary';
+  /**
+   * Short, non-identifying handle for this vault. It travels with the backup
+   * so a doctor (or a test run with several vaults) can tell which vault a
+   * `.mpenc` file belongs to without decrypting it.
+   */
+  vaultId?: string;
   saltB64: string;
   iterations: number;
   wrappedDekPin: CryptoEnvelope;
@@ -9,6 +15,7 @@ export interface VaultMetaRecord {
   wrappedDekPasskey?: CryptoEnvelope;
   passkeyCredentialIdB64?: string;
   passkeyPrfSaltB64?: string;
+  recoveryAcknowledgedAt?: string;
   createdAt: string;
 }
 
@@ -29,6 +36,18 @@ export function fromBase64(b64: string): Uint8Array {
     bytes[i] = binary.charCodeAt(i);
   }
   return bytes;
+}
+
+const VAULT_ID_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz';
+
+/**
+ * 8 random characters without look-alikes (0/o, 1/i/l). Prefix `vlt_` makes a
+ * backup name self-describing, for example `respaldo-vlt_7k3m9q2p-…`.
+ */
+export function generateVaultId(): string {
+  const raw = crypto.getRandomValues(new Uint8Array(8));
+  const body = Array.from(raw, (b) => VAULT_ID_ALPHABET[b % VAULT_ID_ALPHABET.length]).join('');
+  return `vlt_${body}`;
 }
 
 export function generateRecoveryKey(): string {
@@ -145,6 +164,7 @@ export async function initializeVault(
 
   const meta: VaultMetaRecord = {
     id: 'primary',
+    vaultId: generateVaultId(),
     saltB64: toBase64(salt),
     iterations,
     wrappedDekPin,
@@ -177,6 +197,24 @@ export function isWebAuthnSupported(): boolean {
     typeof navigator !== 'undefined' &&
     Boolean(navigator.credentials)
   );
+}
+
+/**
+ * True only on devices that actually have a fingerprint / face sensor the
+ * browser can use right now (Android, iOS, Windows Hello, Touch ID).
+ * The fingerprint step is never shown on devices without it.
+ */
+export async function isPlatformAuthenticatorAvailable(): Promise<boolean> {
+  if (!isWebAuthnSupported()) return false;
+  const pkc = window.PublicKeyCredential as unknown as {
+    isUserVerifyingPlatformAuthenticatorAvailable?: () => Promise<boolean>;
+  };
+  if (typeof pkc.isUserVerifyingPlatformAuthenticatorAvailable !== 'function') return false;
+  try {
+    return await pkc.isUserVerifyingPlatformAuthenticatorAvailable();
+  } catch {
+    return false;
+  }
 }
 
 export async function enrollPasskeyPrf(
@@ -279,4 +317,27 @@ export async function unlockVaultWithPasskey(meta: VaultMetaRecord): Promise<Cry
     ['encrypt', 'decrypt']
   );
   return unwrapDek(meta.wrappedDekPasskey, kekPasskey);
+}
+
+/**
+ * Creates a fresh recovery key for an already unlocked vault. The previous
+ * recovery key stops working, so the new one must be stored by the doctor.
+ */
+export async function reissueRecoveryKey(
+  meta: VaultMetaRecord,
+  dek: CryptoKey
+): Promise<{ meta: VaultMetaRecord; recoveryKey: string }> {
+  const recoveryKey = generateRecoveryKey();
+  const salt = fromBase64(meta.saltB64);
+  const kek = await deriveKekFromSecret(recoveryKey, salt, meta.iterations);
+  const wrappedDekRecovery = await wrapDek(dek, kek);
+  // The new key is not "acknowledged" until the doctor actually stores it.
+  const { recoveryAcknowledgedAt: _previous, ...rest } = meta;
+  return {
+    meta: {
+      ...rest,
+      wrappedDekRecovery,
+    },
+    recoveryKey,
+  };
 }
