@@ -4,6 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import './i18n';
 import './styles/index.css';
 import App from './App';
+import { AppLayout } from './components/layout/AppLayout';
+import { AutosaveProvider } from './lib/autosave';
+import { AppToaster } from './components/ui/AppToaster';
+import { initTheme } from './lib/theme';
+
+// Resolve the remembered theme (default: the device's own) before the first paint
+initTheme();
 
 // Request persistent storage so Android/Chrome avoids auto-evicting the encrypted clinical vault
 if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
@@ -25,6 +32,7 @@ const queryClient = new QueryClient({
     queries: {
       retry: false,
       staleTime: Infinity,
+      refetchOnWindowFocus: false,
     },
   },
 });
@@ -32,7 +40,12 @@ const queryClient = new QueryClient({
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
-      <App />
+      <AutosaveProvider>
+        <AppLayout>
+          <App />
+        </AppLayout>
+        <AppToaster />
+      </AutosaveProvider>
     </QueryClientProvider>
   </React.StrictMode>
 );
