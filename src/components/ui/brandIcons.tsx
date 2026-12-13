@@ -461,3 +461,23 @@ export const Sparkles: React.FC<BrandIconProps> = (p) => (
     <path d="M18 14.6l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1 1-2.6z" />
   </Glyph>
 );
+
+/* ── Clinical ──────────────────────────────────────────────────────────────── */
+
+/* Eye: an almond lid holding the P-bowl as the pupil. */
+export const Eye: React.FC<BrandIconProps> = (p) => (
+  <Glyph {...p}>
+    <path d="M2.8 12c2.5-3.8 5.6-5.7 9.2-5.7s6.7 1.9 9.2 5.7c-2.5 3.8-5.6 5.7-9.2 5.7S5.3 15.8 2.8 12z" />
+    <circle cx="12" cy="12" r="3.2" />
+  </Glyph>
+);
+
+/* Stethoscope: two prongs close onto a stem, the bell is a P-bowl circle. */
+export const Stethoscope: React.FC<BrandIconProps> = (p) => (
+  <Glyph {...p}>
+    <path d="M6.4 3.4v5.4a4.6 4.6 0 0 0 9.2 0V3.4" />
+    <path d="M6.4 3.4h.01M15.6 3.4h.01" />
+    <path d="M11 13.4v2.2a4 4 0 0 0 8 0v-4" />
+    <circle cx="19" cy="9.6" r="2" />
+  </Glyph>
+);

@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, FilePlus2, Search } from '../ui/brandIcons';
+import {
+  ChevronDown,
+  Eye,
+  FilePlus2,
+  FileText,
+  Search,
+  Sparkles,
+  Stethoscope,
+  type BrandIconProps,
+} from '../ui/brandIcons';
 import { useTranslation } from 'react-i18next';
 import {
   CUSTOM_FORMAT_TEMPLATE_ID,
@@ -16,6 +25,13 @@ interface NewHistoryMenuProps {
   onCreate: (templateId: string) => void;
   disabled?: boolean;
 }
+
+/** One glyph per format, so the list reads at a glance. */
+const CHOICE_ICONS: Record<string, React.FC<BrandIconProps>> = {
+  optometry_master_v1: Eye,
+  general_medicine_v1: Stethoscope,
+  [CUSTOM_FORMAT_TEMPLATE_ID]: Sparkles,
+};
 
 export const NewHistoryMenu: React.FC<NewHistoryMenuProps> = ({ onCreate, disabled }) => {
   const { t } = useTranslation();
@@ -50,6 +66,7 @@ export const NewHistoryMenu: React.FC<NewHistoryMenuProps> = ({ onCreate, disabl
         hint: isCustom
           ? t('newHistory.customHint', { count: FREE_FORMAT_BASE_SECTIONS })
           : templateDescription(t, template),
+        Icon: CHOICE_ICONS[choice.id] ?? FileText,
       };
     });
     const ordered = sortByRecentThenName(all);
@@ -98,10 +115,15 @@ export const NewHistoryMenu: React.FC<NewHistoryMenuProps> = ({ onCreate, disabl
                     setQuery('');
                     onCreate(item.id);
                   }}
-                  className="w-full px-3 py-2 text-left hover:bg-subtle"
+                  className="flex w-full items-start gap-2.5 px-3 py-2 text-left hover:bg-subtle"
                 >
-                  <span className="block text-sm font-semibold text-ink">{item.label}</span>
-                  <span className="block text-xs text-ink-muted">{item.hint}</span>
+                  <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md border border-hairline text-ink-muted">
+                    <item.Icon className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-ink">{item.label}</span>
+                    <span className="block text-xs text-ink-muted">{item.hint}</span>
+                  </span>
                 </button>
               </li>
             ))}
