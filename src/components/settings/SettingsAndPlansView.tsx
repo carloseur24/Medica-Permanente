@@ -1,54 +1,159 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Check,
+  CloudUpload,
   Download,
   ExternalLink,
-  ShieldAlert,
+  FileText,
+  Fingerprint,
+  KeyRound,
+  MessageCircle,
+  ShieldCheck,
+  Save,
   Sparkles,
+  Trash2,
   Upload,
   Users,
-} from 'lucide-react';
-import type { DoctorSettings, WatermarkStyleOption } from '../../types';
+} from '../ui/brandIcons';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import type { DoctorSettings } from '../../types';
+import type { VaultMetaRecord } from '../../crypto/vault';
 import {
-  buildWatermarkRequestWhatsAppUrl,
-  WATERMARK_STYLE_OPTIONS,
-} from '../../print/watermarkPromptConfig';
-import { CUSTODY_COPY } from '../../legal/custodyNotices';
-import { BETA_PROGRAM_COPY } from '../../legal/betaNotice';
+  enrollPasskeyPrf,
+  isPlatformAuthenticatorAvailable,
+  reissueRecoveryKey,
+} from '../../crypto/vault';
+import { buildConciergeWhatsAppUrl, type ConciergeIntent } from '../../print/watermarkPromptConfig';
 import { exportEncryptedBackup, importEncryptedBackup } from '../../db/dexie';
+import { localBackupFileName } from '../../lib/backupNaming';
+import {
+  describeDriveError,
+  getDriveState,
+  isSameDay,
+  saveBackupToDrive,
+  subscribeDriveState,
+} from '../../lib/googleDrive';
+import { BETA_REWARD_MONTHS } from '../../templates/config';
+import { FileField, RangeField, TextField } from '../ui/FormControls';
+import { FIELD_LIMITS } from '../../lib/limits';
+import { ConfirmDeleteModal } from '../ui/ConfirmDeleteModal';
+import { RecoveryKeyActions } from '../ui/RecoveryKeyActions';
+import { LEGAL_DOCUMENTS } from '../../legal/legalDocuments';
+import { useAutosaveReporter, type AutosaveState } from '../../lib/autosave';
+
+export type SettingsTab = 'professional' | 'document' | 'security' | 'plans';
 
 interface SettingsAndPlansViewProps {
   settings: DoctorSettings;
+  vaultMeta?: VaultMetaRecord;
+  dek: CryptoKey | null;
+  initialTab?: SettingsTab;
   onSaveSettings: (next: DoctorSettings) => Promise<void>;
+  onVaultMetaChange: (meta: VaultMetaRecord) => Promise<void>;
   onBackupImported: () => Promise<void>;
-  initialTab?: 'settings' | 'plans';
 }
+
+const TAB_KEYS: Array<{ id: SettingsTab; key: string }> = [
+  { id: 'professional', key: 'settings.tabs.professional' },
+  { id: 'document', key: 'settings.tabs.document' },
+  { id: 'security', key: 'settings.tabs.security' },
+  { id: 'plans', key: 'settings.tabs.plans' },
+];
 
 export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
   settings,
+  vaultMeta,
+  dek,
+  initialTab = 'professional',
   onSaveSettings,
+  onVaultMetaChange,
   onBackupImported,
-  initialTab = 'settings',
 }) => {
-  const [tab, setTab] = useState<'settings' | 'plans'>(initialTab);
+  const { t } = useTranslation();
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [form, setForm] = useState<DoctorSettings>(settings);
-  const [selectedWmStyle, setSelectedWmStyle] = useState<WatermarkStyleOption>('emblem_text');
-  const [statusMsg, setStatusMsg] = useState('');
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [newRecoveryKey, setNewRecoveryKey] = useState('');
+  const [pendingDestructive, setPendingDestructive] = useState<
+    'recovery' | 'fingerprint' | 'logo' | null
+  >(null);
+  const [busy, setBusy] = useState(false);
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [saveState, setSaveState] = useState<AutosaveState | null>(null);
+  const driveState = useSyncExternalStore(subscribeDriveState, getDriveState, getDriveState);
+  const backedUpToday = isSameDay(driveState.lastBackupAt);
+  const driveBackupTime = driveState.lastBackupAt
+    ? new Date(driveState.lastBackupAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : '';
+  const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(settings), [form, settings]);
+
+  useAutosaveReporter(saveState);
+
+  useEffect(() => setTab(initialTab), [initialTab]);
+
+  /** Adopt incoming settings only when the form has no unsaved edits. */
+  const lastSettings = useRef(settings);
+  useEffect(() => {
+    const previous = lastSettings.current;
+    lastSettings.current = settings;
+    setForm((current) =>
+      JSON.stringify(current) === JSON.stringify(previous) ? settings : current
+    );
+  }, [settings]);
+
+  useEffect(() => {
+    let active = true;
+    isPlatformAuthenticatorAvailable().then((ok) => {
+      if (active) setBiometricAvailable(ok);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  /** Saves run one at a time; the last one decides when "Guardando" ends. */
+  const saveChain = useRef<Promise<void>>(Promise.resolve());
+  const saveSeq = useRef(0);
+
+  const persist = (next: DoctorSettings) => {
+    const seq = ++saveSeq.current;
+    setSaveState({ status: 'saving' });
+    saveChain.current = saveChain.current
+      .then(() => onSaveSettings(next))
+      .then(() => {
+        if (seq === saveSeq.current) setSaveState({ status: 'saved', savedAt: Date.now() });
+      })
+      .catch(() => {
+        if (seq === saveSeq.current) {
+          setSaveState(null);
+          toast.error(t('toast.settingsSaveFailed'));
+        }
+      });
+    return saveChain.current;
+  };
+
+  useEffect(() => {
+    if (!dirty) return;
+    setSaveState({ status: 'saving' });
+    const timer = window.setTimeout(() => {
+      void persist(form);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+    // `persist` closes over the latest `form` and `onSaveSettings`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form, dirty]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onSaveSettings(form);
-    setStatusMsg('Configuración guardada en tu dispositivo.');
-    window.setTimeout(() => setStatusMsg(''), 3000);
+    await persist(form);
   };
 
   const handleLogoFile = (file: File | null) => {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setForm({ ...form, watermarkBase64: reader.result });
-      }
+      if (typeof reader.result === 'string') setForm({ ...form, watermarkBase64: reader.result });
     };
     reader.readAsDataURL(file);
   };
@@ -57,11 +162,12 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
     const json = await exportEncryptedBackup();
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `medica-permanente-respaldo-${new Date().toISOString().slice(0, 10)}.mpenc`;
-    a.click();
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = localBackupFileName(vaultMeta);
+    link.click();
     URL.revokeObjectURL(url);
+    toast.success(t('toast.backupExported'));
   };
 
   const handleImport = async (file: File | null) => {
@@ -70,349 +176,630 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
       const text = await file.text();
       const res = await importEncryptedBackup(text);
       await onBackupImported();
-      setStatusMsg(
-        `Copia restaurada: ${res.importedPatients} pacientes y ${res.importedConsultations} consultas.`
+      toast.success(
+        t('toast.backupRestored', {
+          patients: res.importedPatients,
+          consultations: res.importedConsultations,
+        })
       );
     } catch {
-      setStatusMsg('El archivo de copia no es válido.');
+      toast.error(t('toast.backupInvalid'));
     }
   };
 
-  const whatsappUrl = buildWatermarkRequestWhatsAppUrl({
-    doctorName: form.fullName,
-    clinicName: form.clinicName,
-    specialty: form.specialty,
-    styleId: selectedWmStyle,
-  });
+  const startFingerprint = async () => {
+    if (!dek || !vaultMeta) return;
+    setBusy(true);
+    try {
+      const updated = await enrollPasskeyPrf(vaultMeta, dek);
+      if (updated) {
+        await onVaultMetaChange(updated);
+        toast.success(t('toast.fingerprintOn'));
+      } else {
+        toast.warning(t('toast.fingerprintDenied'));
+      }
+    } catch {
+      toast.error(t('toast.fingerprintFailed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeFingerprint = async () => {
+    if (!vaultMeta) return;
+    const next: VaultMetaRecord = { ...vaultMeta };
+    delete next.wrappedDekPasskey;
+    delete next.passkeyCredentialIdB64;
+    delete next.passkeyPrfSaltB64;
+    await onVaultMetaChange(next);
+    toast.message(t('toast.fingerprintOff'));
+  };
+
+  const renewRecoveryKey = async () => {
+    if (!dek || !vaultMeta) return;
+    setBusy(true);
+    try {
+      const { meta, recoveryKey } = await reissueRecoveryKey(vaultMeta, dek);
+      await onVaultMetaChange(meta);
+      setNewRecoveryKey(recoveryKey);
+      toast.success(t('toast.recoveryRenewed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Only a download or Drive upload counts as "stored". */
+  const markRecoveryStored = async () => {
+    if (!vaultMeta) return;
+    await onVaultMetaChange({
+      ...vaultMeta,
+      recoveryAcknowledgedAt: new Date().toISOString(),
+    });
+  };
+
+  const handleDriveBackup = async () => {
+    setDriveBusy(true);
+    try {
+      await saveBackupToDrive();
+      toast.success(t('toast.driveBackupDone'));
+    } catch (error) {
+      const { key, level } = describeDriveError(error);
+      if (level === 'message') toast.message(t(key));
+      else toast.error(t(key));
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const contact = useMemo(
+    () => ({
+      doctorName: form.fullName,
+      clinicName: form.clinicName,
+      specialty: form.specialty,
+    }),
+    [form.fullName, form.clinicName, form.specialty]
+  );
+
+  const waUrl = (intent: ConciergeIntent) => buildConciergeWhatsAppUrl({ intent, ...contact });
 
   return (
-    <div className="space-y-5 pb-10">
-      <div className="flex gap-2 border-b border-slate-200 pb-2">
-        <button
-          type="button"
-          onClick={() => setTab('settings')}
-          className={`rounded-lg px-3.5 py-2 text-xs font-semibold ${
-            tab === 'settings' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          Profesional, Marca de Agua y Respaldo
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('plans')}
-          className={`inline-flex items-center gap-1 rounded-lg px-3.5 py-2 text-xs font-semibold ${
-            tab === 'plans' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Sparkles className="h-3.5 w-3.5" /> Planes (Sin Anuncios)
-        </button>
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">{t('settings.title')}</h1>
       </div>
 
-      {statusMsg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
-          {statusMsg}
+      <div className="no-print flex gap-1 overflow-x-auto border-b border-line pb-0">
+        {TAB_KEYS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setTab(item.id)}
+            aria-current={tab === item.id ? 'page' : undefined}
+            className={`shrink-0 border-b-2 px-3 py-2 text-sm font-semibold ${
+              tab === item.id
+                ? 'border-accent text-accent-ink'
+                : 'border-transparent text-ink-muted hover:text-ink'
+            }`}
+          >
+            {t(item.key)}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'professional' && (
+        <form onSubmit={handleSave} className="space-y-4">
+          <section className="surface space-y-3">
+            <div>
+              <h2 className="text-base font-bold text-ink">{t('settings.professional.title')}</h2>
+              <p className="text-sm text-ink-muted">{t('settings.professional.lead')}</p>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <TextField
+                label={t('settings.professional.fullName')}
+                maxLength={FIELD_LIMITS.short}
+                value={form.fullName}
+                onChange={(value) => setForm({ ...form, fullName: value })}
+              />
+              <TextField
+                label={t('settings.professional.specialty')}
+                maxLength={FIELD_LIMITS.short}
+                value={form.specialty}
+                onChange={(value) => setForm({ ...form, specialty: value })}
+              />
+              <TextField
+                label={t('settings.professional.university')}
+                maxLength={FIELD_LIMITS.short}
+                value={form.university}
+                onChange={(value) => setForm({ ...form, university: value })}
+              />
+              <TextField
+                label={t('settings.professional.registry')}
+                maxLength={FIELD_LIMITS.short}
+                value={form.registryId}
+                onChange={(value) => setForm({ ...form, registryId: value })}
+              />
+              <TextField
+                label={t('settings.professional.clinic')}
+                maxLength={FIELD_LIMITS.short}
+                value={form.clinicName}
+                onChange={(value) => setForm({ ...form, clinicName: value })}
+              />
+              <TextField
+                label={t('settings.professional.phone')}
+                maxLength={FIELD_LIMITS.short}
+                value={form.clinicPhone}
+                onChange={(value) => setForm({ ...form, clinicPhone: value })}
+                type="tel"
+                inputMode="tel"
+              />
+              <div className="sm:col-span-2">
+                <TextField
+                  label={t('settings.professional.address')}
+                  maxLength={FIELD_LIMITS.short}
+                  value={form.clinicAddress}
+                  onChange={(value) => setForm({ ...form, clinicAddress: value })}
+                />
+              </div>
+            </div>
+          </section>
+        </form>
+      )}
+
+      {tab === 'document' && (
+        <form onSubmit={handleSave} className="space-y-4">
+          <section className="surface space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-ink">{t('settings.document.title')}</h2>
+              <p className="text-sm text-ink-muted">{t('settings.document.lead')}</p>
+            </div>
+
+            <div className="space-y-2">
+              {form.watermarkBase64 ? (
+                <>
+                  <div className="flex items-center justify-center rounded border-2 border-dashed border-line bg-muted p-4">
+                    <img
+                      src={form.watermarkBase64}
+                      alt={t('settings.document.currentLogo')}
+                      className="h-24 max-w-[12rem] rounded border border-hairline bg-white object-contain p-2"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPendingDestructive('logo')}
+                    className="btn btn-danger text-sm"
+                  >
+                    <Trash2 className="h-4 w-4" /> {t('settings.document.remove')}
+                  </button>
+                </>
+              ) : (
+                <FileField
+                  variant="dropzone"
+                  accept="image/*"
+                  onFile={handleLogoFile}
+                  label={
+                    <span className="flex flex-col items-center gap-1">
+                      <Upload className="h-5 w-5" />
+                      <span className="font-semibold text-ink">{t('settings.document.upload')}</span>
+                    </span>
+                  }
+                />
+              )}
+            </div>
+
+            <div className="space-y-2 rounded border-2 border-ink p-3">
+              <p className="text-sm font-bold text-ink">{t('settings.document.serviceTitle')}</p>
+              <p className="text-sm text-ink-soft">
+                {t('settings.document.whatsappHint', { price: t('settings.plans.founderPrice') })}
+              </p>
+              <a
+                href={waUrl('logo')}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary w-full text-sm sm:w-auto"
+              >
+                <ExternalLink className="h-4 w-4" /> {t('settings.document.whatsapp')}
+              </a>
+            </div>
+          </section>
+
+          <section className="surface space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-ink">{t('settings.style.title')}</h2>
+              <p className="text-sm text-ink-muted">{t('settings.style.lead')}</p>
+            </div>
+
+            <RangeField
+              label={t('settings.style.opacity')}
+              min={0.03}
+              max={0.25}
+              step={0.01}
+              value={form.watermarkOpacity}
+              onChange={(value) => setForm({ ...form, watermarkOpacity: value })}
+              formatValue={(value) => `${Math.round(value * 100)}%`}
+              hint={t('settings.style.opacityHint')}
+            />
+
+            <div>
+              <p className="eyebrow mb-1">{t('settings.style.preview')}</p>
+              <div
+                className="relative mx-auto aspect-[8.5/11] w-full max-w-[320px] overflow-hidden rounded border border-hairline bg-white p-4"
+                aria-label={t('settings.style.previewAlt')}
+              >
+                {form.watermarkBase64 && (
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <img
+                      src={form.watermarkBase64}
+                      alt=""
+                      className="w-[55%] max-w-[180px] object-contain grayscale"
+                      style={{ opacity: form.watermarkOpacity }}
+                    />
+                  </div>
+                )}
+                <div className="relative space-y-1.5">
+                  <div className="h-2 w-2/3 rounded-full bg-hairline" />
+                  <div className="h-1.5 w-1/2 rounded-full bg-line" />
+                  <div className="mt-3 space-y-1">
+                    {[90, 84, 88, 72, 80, 60].map((w, i) => (
+                      <div
+                        key={i}
+                        className="h-1 rounded-full bg-line"
+                        style={{ width: `${w}%` }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded border border-line bg-muted p-3 text-sm text-ink-soft">
+              <p className="font-semibold text-ink">{t('settings.style.tipsTitle')}</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                <li>{t('settings.style.tip1')}</li>
+                <li>{t('settings.style.tip2')}</li>
+                <li>{t('settings.style.tip3')}</li>
+              </ul>
+            </div>
+          </section>
+
+          <section className="surface space-y-3">
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-ink">{t('legal.links.title')}</h2>
+              <p className="text-sm text-ink-soft">{t('legal.links.lead')}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={LEGAL_DOCUMENTS.privacidad.path}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary text-sm"
+              >
+                <FileText className="h-4 w-4" /> {t('legal.links.privacy')}
+              </a>
+              <a
+                href={LEGAL_DOCUMENTS.terminos.path}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary text-sm"
+              >
+                <FileText className="h-4 w-4" /> {t('legal.links.terms')}
+              </a>
+            </div>
+          </section>
+        </form>
+      )}
+
+      {tab === 'security' && (
+        <div className="space-y-4">
+          <section className="surface space-y-3">
+            <h2 className="text-base font-bold text-ink">{t('settings.security.fingerprintTitle')}</h2>
+            {vaultMeta?.wrappedDekPasskey ? (
+              <>
+                <p className="flex items-center gap-2 text-sm font-semibold text-ok">
+                  <ShieldCheck className="h-4 w-4" /> {t('settings.security.fingerprintOn')}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPendingDestructive('fingerprint')}
+                  className="btn btn-secondary text-sm"
+                >
+                  <Trash2 className="h-4 w-4" /> {t('settings.security.fingerprintOff')}
+                </button>
+              </>
+            ) : biometricAvailable ? (
+              <>
+                <p className="text-sm text-ink-soft">{t('settings.security.fingerprintAvailable')}</p>
+                <button
+                  type="button"
+                  onClick={startFingerprint}
+                  disabled={busy || !dek}
+                  className="btn btn-primary text-sm disabled:opacity-60"
+                >
+                  <Fingerprint className="h-4 w-4" /> {t('settings.security.fingerprintActivate')}
+                </button>
+              </>
+            ) : (
+              <p className="text-sm text-ink-soft">{t('settings.security.fingerprintUnavailable')}</p>
+            )}
+          </section>
+
+          <section className="surface space-y-3">
+            <h2 className="text-base font-bold text-ink">{t('settings.security.recoveryTitle')}</h2>
+            <p className="text-sm text-ink-soft">
+              {vaultMeta?.recoveryAcknowledgedAt
+                ? t('settings.security.recoverySaved', {
+                    date: new Date(vaultMeta.recoveryAcknowledgedAt).toLocaleDateString(),
+                  })
+                : t('settings.security.recoveryNotSaved')}
+            </p>
+            <button
+              type="button"
+              onClick={() => setPendingDestructive('recovery')}
+              disabled={busy}
+              className={`btn ${vaultMeta?.recoveryAcknowledgedAt ? 'btn-secondary' : 'btn-primary'} text-sm disabled:opacity-60`}
+            >
+              <KeyRound className="h-4 w-4" />
+              {vaultMeta?.recoveryAcknowledgedAt
+                ? t('settings.security.recoveryNew')
+                : t('settings.security.recoveryCreate')}
+            </button>
+
+            {newRecoveryKey && (
+              <div className="space-y-2">
+                <RecoveryKeyActions recoveryKey={newRecoveryKey} onStored={markRecoveryStored} />
+                <p className="text-xs text-ink-muted">{t('settings.security.recoveryNote')}</p>
+              </div>
+            )}
+          </section>
+
+          <section className="surface space-y-3">
+            <h2 className="text-base font-bold text-ink">{t('settings.backup.title')}</h2>
+            <p className="text-sm text-ink-soft">{t('settings.backup.body')}</p>
+            {!vaultMeta?.recoveryAcknowledgedAt && (
+              <div className="rounded border border-line bg-muted p-3 text-sm">
+                <p className="font-semibold text-ink">{t('settings.backup.keyMissingTitle')}</p>
+                <p className="mt-1 text-ink-soft">{t('settings.backup.keyMissingBody')}</p>
+              </div>
+            )}
+            <div className="space-y-2">
+              {backedUpToday && (
+                <p className="flex items-center gap-2 text-sm font-semibold text-ok">
+                  <ShieldCheck className="h-4 w-4" />
+                  {t('settings.backup.doneToday', { time: driveBackupTime })}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={handleDriveBackup}
+                disabled={driveBusy}
+                className="btn btn-secondary text-sm disabled:opacity-60"
+              >
+                <CloudUpload className="h-4 w-4" />
+                {driveBusy
+                  ? t('settings.backup.driveSaving')
+                  : driveState.connected
+                    ? t('settings.backup.driveNow')
+                    : t('settings.backup.drive')}
+              </button>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={handleExport} className="btn btn-secondary text-sm">
+                  <Download className="h-4 w-4" /> {t('settings.backup.export')}
+                </button>
+                <FileField
+                  accept=".mpenc,.json"
+                  onFile={handleImport}
+                  label={
+                    <>
+                      <Upload className="h-4 w-4" /> {t('settings.backup.restore')}
+                    </>
+                  }
+                />
+              </div>
+            </div>
+          </section>
+
+          <section className="surface space-y-2">
+            <h2 className="text-base font-bold text-ink">{t('settings.security.sessionTitle')}</h2>
+            <p className="text-sm text-ink-soft">{t('settings.security.sessionBody')}</p>
+          </section>
         </div>
       )}
 
-      {tab === 'settings' ? (
-        <form onSubmit={handleSave} className="space-y-5">
-          {/* Doctor Identity */}
-          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-            <h2 className="text-sm font-bold text-slate-900">
-              Datos del Profesional (se prellenan en cada historia)
-            </h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <input
-                value={form.fullName}
-                onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                placeholder="Nombre y título (Ej. Lcdo. Roberto Pacheco)"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                value={form.specialty}
-                onChange={(e) => setForm({ ...form, specialty: e.target.value })}
-                placeholder="Especialidad"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                value={form.university}
-                onChange={(e) => setForm({ ...form, university: e.target.value })}
-                placeholder="Universidad / Casa de estudios"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                value={form.registryId}
-                onChange={(e) => setForm({ ...form, registryId: e.target.value })}
-                placeholder="Registro MPPS / Colegio / C.I."
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                value={form.clinicName}
-                onChange={(e) => setForm({ ...form, clinicName: e.target.value })}
-                placeholder="Nombre del consultorio u óptica"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                value={form.clinicPhone}
-                onChange={(e) => setForm({ ...form, clinicPhone: e.target.value })}
-                placeholder="Teléfono del consultorio"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-
-          {/* Watermark + 4-Option Concierge Converter */}
-          <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
-            <h2 className="text-sm font-bold text-slate-900">Documento y Marca de Agua</h2>
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="flex h-24 w-24 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 p-2">
-                {form.watermarkBase64 ? (
-                  <img
-                    src={form.watermarkBase64}
-                    alt="Marca de agua actual"
-                    className="max-h-full max-w-full object-contain"
-                  />
-                ) : (
-                  <span className="text-[11px] text-slate-400">Sin logo</span>
-                )}
-              </div>
-              <div className="space-y-2">
-                <div className="flex flex-wrap gap-2">
-                  <label className="cursor-pointer rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                    Subir logo propio
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => handleLogoFile(e.target.files?.[0] ?? null)}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setForm({ ...form, watermarkBase64: '/assets/optirapido-watermark.png' })
-                    }
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    Usar emblema Opti Rápido (Demo)
-                  </button>
-                </div>
-                <label className="flex items-center gap-2 text-xs text-slate-600">
-                  Opacidad al imprimir ({Math.round(form.watermarkOpacity * 100)}%)
-                  <input
-                    type="range"
-                    min={0.05}
-                    max={0.2}
-                    step={0.01}
-                    value={form.watermarkOpacity}
-                    onChange={(e) => setForm({ ...form, watermarkOpacity: Number(e.target.value) })}
-                    className="accent-slate-900"
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* 4-Option Watermark Concierge Box */}
-            <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3.5 space-y-3">
-              <div>
-                <p className="text-xs font-bold text-slate-900">
-                  ¿Tu logo tiene fondo o baja calidad? Conviértelo en marca de agua profesional
-                </p>
-                <p className="text-xs text-slate-600">
-                  Elige uno de los 4 estilos y te lo enviamos limpio y listo para tus historias clínicas.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {WATERMARK_STYLE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setSelectedWmStyle(opt.id)}
-                    className={`rounded-lg border p-2.5 text-left text-xs transition ${
-                      selectedWmStyle === opt.id
-                        ? 'border-blue-600 bg-white ring-1 ring-blue-500'
-                        : 'border-slate-200 bg-white/70 hover:bg-white'
-                    }`}
-                  >
-                    <p className="font-semibold text-slate-900">{opt.label}</p>
-                    <p className="mt-0.5 text-[11px] text-slate-500">{opt.description}</p>
-                  </button>
-                ))}
-              </div>
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-              >
-                <ExternalLink className="h-3.5 w-3.5" /> Solicitar conversión por WhatsApp
-              </a>
-            </div>
-          </div>
-
-          {/* Always-Available Manual Backup + Premium Auto-Backup CTA */}
-          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-            <div className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-950">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-              <div className="space-y-1">
-                <p className="font-bold">{CUSTODY_COPY.title}</p>
-                <p>{CUSTODY_COPY.body}</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={handleExport}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-              >
-                <Download className="h-3.5 w-3.5" /> Descargar copia de seguridad (.mpenc)
-              </button>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50">
-                <Upload className="h-3.5 w-3.5" /> Restaurar copia
-                <input
-                  type="file"
-                  accept=".mpenc,.json"
-                  className="hidden"
-                  onChange={(e) => handleImport(e.target.files?.[0] ?? null)}
-                />
-              </label>
-              <button
-                type="button"
-                onClick={() => setTab('plans')}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
-              >
-                <Sparkles className="h-3.5 w-3.5" /> {CUSTODY_COPY.premiumAutoBackupCta}
-              </button>
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
-          >
-            Guardar configuración
-          </button>
-        </form>
-      ) : (
-        /* Zero-Ads Plans & Monetization Architecture */
+      {tab === 'plans' && (
         <div className="space-y-4">
-          <div className="rounded-2xl border-2 border-indigo-500 bg-indigo-50/70 p-5 space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[10px] font-bold uppercase text-white">
-                {BETA_PROGRAM_COPY.badge}
-              </span>
-              <span className="text-sm font-bold text-indigo-950">
-                {BETA_PROGRAM_COPY.rewardHeadline}
-              </span>
-            </div>
-            <p className="text-xs leading-relaxed text-indigo-900">
-              {BETA_PROGRAM_COPY.rewardDetail}
+          <div className="rounded-md border border-accent bg-accent-soft p-4">
+            <p className="text-sm font-bold text-ink">
+              {t('beta.rewardHeadline', { months: BETA_REWARD_MONTHS })}
             </p>
-            <div className="rounded-xl bg-white/90 p-3.5 text-xs text-slate-800 space-y-1.5">
-              <p className="font-bold text-slate-900">
-                Utilidades que pasarán a ser de pago al finalizar la fase de pruebas (hoy 100 % libres):
-              </p>
-              <ul className="space-y-1">
-                {BETA_PROGRAM_COPY.futurePaidUtilities.map((item, i) => (
-                  <li key={i} className="flex items-start gap-1.5">
-                    <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="pt-1 text-[11px] font-medium text-emerald-700">
-                {BETA_PROGRAM_COPY.alwaysFreeNote}
-              </p>
-            </div>
+            <p className="mt-2 text-sm text-ink-soft">{t('beta.unlockedNote')}</p>
+            <p className="mt-2 text-sm text-ink-soft">{t('beta.rewardDetail', { months: BETA_REWARD_MONTHS })}</p>
           </div>
+
+          <p className="text-sm text-ink-soft">{t('settings.plans.futureNote')}</p>
+
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5">
-              <div className="space-y-2">
-                <p className="text-xs font-bold uppercase text-slate-500">Gratis Local</p>
-                <p className="text-2xl font-bold text-slate-900">$0</p>
-                <p className="text-xs text-slate-500">Sin anuncios · 100% sin señal</p>
-                <ul className="space-y-1.5 pt-2 text-xs text-slate-700">
-                  <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-600" /> Plantillas completas por especialidad</li>
-                  <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-600" /> Hasta 5 extensiones e imágenes dibujables</li>
-                  <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-600" /> Impresión PDF + copia manual siempre libre</li>
+            <div className="surface flex flex-col justify-between gap-3">
+              <div>
+                <p className="eyebrow">{t('settings.plans.freeTitle')}</p>
+                <p className="text-2xl font-bold text-ink">{t('settings.plans.freePrice')}</p>
+                <ul className="mt-2 space-y-1.5 text-sm text-ink-soft">
+                  <li className="flex items-start gap-1.5">
+                    <Check className="mt-1 h-4 w-4 shrink-0 text-accent-ink" /> {t('settings.plans.freeItem1')}
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <Check className="mt-1 h-4 w-4 shrink-0 text-accent-ink" /> {t('settings.plans.freeItem2')}
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <Check className="mt-1 h-4 w-4 shrink-0 text-accent-ink" /> {t('settings.plans.freeItem3')}
+                  </li>
                 </ul>
               </div>
-              <span className="mt-4 rounded-lg bg-slate-100 py-2 text-center text-xs font-semibold text-slate-700">
-                Plan actual
+              <span className="rounded border border-hairline px-2 py-1 text-center text-xs font-semibold text-ink-soft">
+                {t('settings.plans.current')}
               </span>
             </div>
 
-            <div className="flex flex-col justify-between rounded-2xl border-2 border-blue-600 bg-white p-5 shadow-md">
-              <div className="space-y-2">
-                <span className="inline-block rounded-full bg-blue-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-blue-700">
-                  Automatizaciones
-                </span>
-                <p className="text-xs font-bold uppercase text-slate-500">Pro Mensual</p>
-                <p className="text-2xl font-bold text-slate-900">$15 <span className="text-xs font-normal text-slate-500">/ mes</span></p>
-                <ul className="space-y-1.5 pt-2 text-xs text-slate-700">
-                  <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-blue-600" /> Respaldo automático cifrado en tu Google Drive</li>
-                  <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-blue-600" /> Extensiones e imágenes dibujables ilimitadas</li>
-                  <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-blue-600" /> Compilación avanzada de Informes Médicos</li>
+            <div className="surface flex flex-col justify-between gap-3 border-accent md:border-2">
+              <div>
+                <p className="eyebrow text-accent-ink">{t('settings.plans.proEyebrow')}</p>
+                <p className="text-2xl font-bold text-ink">
+                  {t('settings.plans.proPrice')}{' '}
+                  <span className="text-sm font-normal text-ink-muted">{t('settings.plans.proPeriod')}</span>
+                </p>
+                <p className="text-xs text-ink-muted">{t('settings.plans.priceNote')}</p>
+                <ul className="mt-2 space-y-1.5 text-sm text-ink-soft">
+                  <li className="flex items-start gap-1.5">
+                    <Check className="mt-1 h-4 w-4 shrink-0 text-accent-ink" /> {t('settings.plans.proItem1')}
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <Check className="mt-1 h-4 w-4 shrink-0 text-accent-ink" /> {t('settings.plans.proItem2')}
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <Check className="mt-1 h-4 w-4 shrink-0 text-accent-ink" /> {t('settings.plans.proItem3')}
+                  </li>
                 </ul>
               </div>
               <a
-                href={whatsappUrl}
+                href={waUrl('pro')}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-4 rounded-lg bg-blue-600 py-2 text-center text-xs font-semibold text-white hover:bg-blue-700"
+                className="btn btn-primary text-sm"
               >
-                Activar Pro
+                {t('settings.plans.proCta')}
               </a>
             </div>
 
-            <div className="flex flex-col justify-between rounded-2xl border-2 border-slate-900 bg-slate-900 p-5 text-white">
-              <div className="space-y-2">
-                <span className="inline-block rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-bold uppercase text-slate-950">
-                  Oferta Fundador (3× Pro)
-                </span>
-                <p className="text-xs font-bold uppercase text-slate-300">Vitalicio / Lifetime</p>
-                <p className="text-2xl font-bold">$45 <span className="text-xs font-normal text-slate-300">pago único</span></p>
-                <ul className="space-y-1.5 pt-2 text-xs text-slate-200">
-                  <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-amber-400" /> Todo lo incluido en Pro de por vida</li>
-                  <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-amber-400" /> Conversión profesional de tu logo a marca de agua</li>
-                  <li className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-amber-400" /> Acceso prioritario a nuevas especialidades</li>
+            <div className="surface flex flex-col justify-between gap-3">
+              <div>
+                <p className="eyebrow">{t('settings.plans.founderEyebrow')}</p>
+                <p className="text-2xl font-bold text-ink">
+                  {t('settings.plans.founderPrice')}{' '}
+                  <span className="text-sm font-normal text-ink-muted">
+                    {t('settings.plans.founderPeriod')}
+                  </span>
+                </p>
+                <p className="text-xs text-ink-muted">{t('settings.plans.priceNote')}</p>
+                <ul className="mt-2 space-y-1.5 text-sm text-ink-soft">
+                  <li className="flex items-start gap-1.5">
+                    <Check className="mt-1 h-4 w-4 shrink-0 text-accent-ink" /> {t('settings.plans.founderItem1')}
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <Check className="mt-1 h-4 w-4 shrink-0 text-accent-ink" /> {t('settings.plans.founderItem2')}
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <Check className="mt-1 h-4 w-4 shrink-0 text-accent-ink" /> {t('settings.plans.founderItem3')}
+                  </li>
                 </ul>
               </div>
               <a
-                href={whatsappUrl}
+                href={waUrl('founder')}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-4 rounded-lg bg-amber-400 py-2 text-center text-xs font-bold text-slate-950 hover:bg-amber-300"
+                className="btn btn-secondary text-sm"
               >
-                Reservar Licencia Fundador
+                {t('settings.plans.founderCta')}
               </a>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                <Users className="h-4 w-4 text-blue-600" /> Planes Team (Estilo Spotify Family)
-              </p>
-              <p className="mt-1 text-xs text-slate-600">
-                Agrupa cuentas de tu clínica o colegas en una sola suscripción:
-              </p>
-              <ul className="mt-2 space-y-1 text-xs font-medium text-slate-800">
-                <li>• 2 a 5 cuentas: <strong>10 % de descuento</strong></li>
-                <li>• 6 a 10 cuentas: <strong>15 % de descuento</strong></li>
-                <li>• 11 a 20 cuentas: <strong>20 % de descuento</strong></li>
-              </ul>
+            <div className="plan-card">
+              <div className="plan-rail bg-plan-clinic-rail">
+                <Users className="h-5 w-5 text-plan-clinic-ink" />
+              </div>
+              <div className="plan-body">
+                <p className="text-sm font-bold text-ink">{t('settings.plans.teamTitle')}</p>
+                <p className="text-sm text-ink-soft">{t('settings.plans.teamBody')}</p>
+                <a
+                  href={waUrl('team')}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-sm font-semibold text-accent-ink hover:underline"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" /> {t('settings.plans.teamCta')}
+                </a>
+              </div>
             </div>
-
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-sm font-bold text-slate-900">Plan Universitario y Certificaciones</p>
-              <p className="mt-1 text-xs text-slate-600">
-                Tarifa preferencial para estudiantes de Optometría, Medicina y Odontología (UNERG, UC, UCV) con plantillas académicas verificadas.
-              </p>
+            <div className="plan-card">
+              <div className="plan-rail bg-plan-uni-rail">
+                <Sparkles className="h-5 w-5 text-plan-uni-ink" />
+              </div>
+              <div className="plan-body">
+                <p className="text-sm font-bold text-ink">{t('settings.plans.uniTitle')}</p>
+                <p className="text-sm text-ink-soft">{t('settings.plans.uniBody')}</p>
+                <a
+                  href={waUrl('university')}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-sm font-semibold text-accent-ink hover:underline"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" /> {t('settings.plans.uniCta')}
+                </a>
+              </div>
             </div>
           </div>
+
+          <section className="surface space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-ink">{t('settings.contact.title')}</h2>
+                <p className="text-sm text-ink-soft">{t('settings.contact.lead')}</p>
+              </div>
+              <a
+                href={waUrl('support')}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-primary text-sm"
+              >
+                <MessageCircle className="h-4 w-4" /> {t('settings.contact.cta')}
+              </a>
+            </div>
+          </section>
         </div>
       )}
+
+      {pendingDestructive && (
+        <ConfirmDeleteModal
+          title={
+            pendingDestructive === 'recovery'
+              ? t('settings.security.recoveryRenewTitle')
+              : pendingDestructive === 'fingerprint'
+                ? t('settings.security.fingerprintOffTitle')
+                : t('settings.document.removeTitle')
+          }
+          description={
+            pendingDestructive === 'recovery'
+              ? t('settings.security.recoveryRenewBody')
+              : pendingDestructive === 'fingerprint'
+                ? t('settings.security.fingerprintOffBody')
+                : t('settings.document.removeBody')
+          }
+          onCancel={() => setPendingDestructive(null)}
+          onConfirm={async () => {
+            if (pendingDestructive === 'recovery') await renewRecoveryKey();
+            else if (pendingDestructive === 'fingerprint') await removeFingerprint();
+            else setForm({ ...form, watermarkBase64: '' });
+            setPendingDestructive(null);
+          }}
+        />
+      )}
+
+      <div
+        className={`no-print sticky bottom-[var(--shell-bottom)] z-30 -mx-4 border-t border-line bg-canvas/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 ${
+          tab === 'professional' || tab === 'document' ? '' : 'hidden'
+        }`}
+      >
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => void persist(form)}
+            className="btn btn-primary text-sm shadow-overlay"
+          >
+            <Save className="h-4 w-4" /> {t('common.save')}
+          </button>
+        </div>
+      </div>
     </div>
   );
 };
+
+export default SettingsAndPlansView;

@@ -44,7 +44,7 @@ export function resolveBlockStyleClasses(style: Required<PrintBlockStyle>): stri
   else classes.push('font-sans');
 
   if (style.fontSize === 'sm') classes.push('text-xs');
-  else if (style.fontSize === 'lg') classes.push('text-base');
+  else if (style.fontSize === 'lg') classes.push('text-lg');
   else classes.push('text-sm');
 
   if (style.bold) classes.push('font-semibold');

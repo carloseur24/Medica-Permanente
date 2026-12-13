@@ -2,17 +2,967 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ==========================================================================
+   Medica Permanente — Design System (Clinical Plus brand)
+   Base: 16px. One type family: IBM Plex Mono.
+
+   Brand source of truth: `medica-permanente-brand-pack-complete`
+   (Monograma MP Clínico — Edición Clinical Plus).
+     01 · Petrol Clínico   #0F2D3A   → secondary
+     02 · Teal Salud       #0D8A7B   → primary (the logo's health green)
+     03 · Neutro Documental #F7FAFB  → surfaces + outlines
+   Red stays purely semantic (alert / destructive), never decorative.
+   ========================================================================== */
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-400-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-400-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-500-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-500-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-600-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-600-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-700-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-700-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  /* ------------------------------------------------------------------------
+     Brand primitives — the logo's own values (mirrors 07-design-tokens).
+     Secondary = Petrol Clínico, Primary = Teal Salud.
+     ------------------------------------------------------------------------ */
+  --mp-petrol-base: #0f2d3a;
+  --mp-petrol-dark: #091d26;
+  --mp-petrol-active: #1e4d61;
+  --mp-petrol-soft: #e7eff2;
+
+  --mp-teal-base: #0d8a7b;
+  --mp-teal-aaa: #08665b;
+  --mp-teal-bright: #1bb5a3;
+  --mp-teal-soft: #e6f6f4;
+
+  --mp-slate-meta: #52646d;
+  --mp-border: #d9e4e8;
+  --mp-surface: #f7fafb;
+  --mp-paper: #ffffff;
+
+  /* Surfaces — neutral documental, paper white cards on a cool clinical wash */
+  --bg-canvas: #f7fafb;
+  --bg-surface: #ffffff;
+  --bg-subtle: #e7eff2;
+  --bg-muted: #f2f6f8;
+
+  /* Ink — petrol is the logo's own dark, so text and mark never disagree */
+  --text-primary: #0f2d3a;
+  --text-secondary: #1e4d61;
+  --text-muted: #52646d;
+
+  /* Structure / outlines */
+  --border-hairline: #d9e4e8;
+  --border-subtle: #e7eff2;
+
+  /*
+   * Tones to differentiate blocks (no borders needed). The keys stay
+   * blue/sand/sage/rose because they are referenced by `data-tone` in the
+   * benefits carousel; the values are now brand tints, not weather colours.
+   */
+  --pastel-blue: #e7eff2; /* petrol soft */
+  --pastel-sand: #e6f6f4; /* teal soft */
+  --pastel-sage: #d5eeea; /* teal, one step deeper */
+  --pastel-rose: #eef2f5; /* documental neutral */
+
+  /*
+   * Referral plan cards (the clinic plan and the university plan). They are
+   * read side by side, so each one owns a tint and a matching icon ink: teal
+   * for clinics, petrol for universities. Both are derivations of the brand,
+   * never a new hue.
+   */
+  --plan-clinic-rail: #cdebe6;
+  --plan-clinic-ink: #06655a;
+  --plan-uni-rail: #dde4f2;
+  --plan-uni-ink: #1d3c62;
+
+  /* Teal Salud = primary. The green of the monogram's P and plus. */
+  --accent-primary: #0d8a7b;
+  --accent-strong: #08665b;
+  --accent-subtle: #e6f6f4;
+
+  /*
+   * Same green, darkened for text: `#0d8a7b` clears 3:1 on white (fine for
+   * fills, rings and outlines) but not 4.5:1 for body-size copy. `text-accent`
+   * resolves here so links and numbers stay readable.
+   */
+  --accent-ink: #08665b;
+
+  /* Health red = alert / critical (semantic only, not part of the logo) */
+  --accent-danger: #b3261e;
+  --accent-danger-bg: #fbedec;
+  --accent-danger-border: #f0c6c2;
+
+  /* Support states */
+  --status-warn-bg: #fdf6e3;
+  --status-warn-border: #e8d8a8;
+  --status-warn-ink: #7a5b12;
+  --status-ok-bg: #e6f6f4;
+  --status-ok-ink: #08665b;
+
+  /* Print */
+  --print-sheet: #ffffff;
+  --print-ink: #0f2d3a;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  /* Height of the chrome AppLayout fixes to the top and bottom of the viewport. */
+  --shell-top: 4rem;
+  --shell-bottom: 2.25rem;
+  --shadow-overlay: 0 8px 24px rgba(15, 45, 58, 0.08), 0 1px 3px rgba(15, 45, 58, 0.06);
+
+  color-scheme: light;
+}
+
+/* ==========================================================================
+   Theme — light is the `:root` above; dark only re-points the same tokens, so
+   every component keeps using `bg-surface`, `text-ink`, `border-hairline`…
+   The doctor picks the mode beside the lock button (`src/lib/theme.ts`), and
+   `system` (the default) resolves to the device's own preference.
+   ========================================================================== */
+
+[data-theme='dark'] {
+  /* Surfaces — petrol depths, never pure black: a clinic at night, not a void */
+  --bg-canvas: #081b22;
+  --bg-surface: #0f2d3a;
+  --bg-subtle: #16394a;
+  --bg-muted: #0c2530;
+
+  /* Ink — off-white petrol tints keep the mark and the text in the same family */
+  --text-primary: #e6f0f3;
+  --text-secondary: #bdd2d9;
+  --text-muted: #8fa7b1;
+
+  /* Structure / outlines */
+  --border-hairline: #1e4d61;
+  --border-subtle: #16394a;
+
+  /* Block tones: same four keys, brand tints inverted */
+  --pastel-blue: #123542;
+  --pastel-sand: #0f3a37;
+  --pastel-sage: #14514a;
+  --pastel-rose: #122c35;
+
+  /* Teal stays the primary fill; its text-safe variant brightens to clear 4.5:1 */
+  --accent-primary: #0d8a7b;
+  --accent-strong: #12a191;
+  --accent-subtle: #0f3a37;
+  --accent-ink: #4bd6c4;
+
+  /* Health red / warn / ok, re-tuned for a dark surface */
+  --accent-danger: #ff9a92;
+  --accent-danger-bg: #3a1a18;
+  --accent-danger-border: #5c2a26;
+
+  --status-warn-bg: #33290f;
+  --status-warn-border: #5c4a1e;
+  --status-warn-ink: #f2d78f;
+  --status-ok-bg: #0f3a37;
+  --status-ok-ink: #4bd6c4;
+
+  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
+
+  color-scheme: dark;
+}
+
+/* The onboarding / lock washes carry literal brand tints, so they re-declare */
+[data-theme='dark'] .bg-hope,
+[data-theme='dark'] .bg-hope-center,
+[data-theme='dark'] .bg-hope-soft {
+  background:
+    radial-gradient(1100px 600px at 50% -15%, rgba(27, 181, 163, 0.12) 0%, rgba(27, 181, 163, 0) 62%),
+    var(--bg-canvas);
+}
+
+/*
+ * Print is its own layer: a sheet is paper white whatever the screen theme is.
+ * Re-pointing the tokens inside the sheet keeps every `text-ink` / `bg-surface`
+ * in the document readable instead of white-on-white.
+ */
+[data-theme='dark'] .print-sheet,
+[data-theme='dark'] .sheet-frame {
+  color-scheme: light;
+  --bg-canvas: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-subtle: #e7eff2;
+  --bg-muted: #f2f6f8;
+  --text-primary: #0f2d3a;
+  --text-secondary: #1e4d61;
+  --text-muted: #52646d;
+  --border-hairline: #d9e4e8;
+  --border-subtle: #e7eff2;
+  --accent-primary: #0d8a7b;
+  --accent-strong: #08665b;
+  --accent-subtle: #e6f6f4;
+  --accent-ink: #08665b;
+}
+
 @layer base {
+  html {
+    /* 100% keeps the doctor's own browser/OS text size; default is 16px */
+    font-size: 100%;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
+  }
+
   html,
   body {
-    -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
+    background-color: var(--bg-canvas);
+  }
+
+  body {
+    margin: 0;
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    /* matches the `base` step of the scale (17px at the default root size) */
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  li,
+  td,
+  th {
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+    color: inherit;
   }
 }
 
+@layer components {
+  /* Brand "hope" surfaces for onboarding / lock (never black, never scary) */
+  .bg-hope {
+    background:
+      radial-gradient(1200px 620px at 15% -10%, #e6f6f4 0%, rgba(230, 246, 244, 0) 62%),
+      radial-gradient(900px 520px at 100% 0%, #e7eff2 0%, rgba(231, 239, 242, 0) 58%),
+      var(--bg-canvas);
+  }
+  .bg-hope-center {
+    background:
+      radial-gradient(1000px 520px at 50% -15%, #e6f6f4 0%, rgba(230, 246, 244, 0) 62%),
+      var(--bg-canvas);
+  }
+  .bg-hope-soft {
+    background:
+      radial-gradient(1000px 520px at 10% -10%, #e6f6f4 0%, rgba(230, 246, 244, 0) 60%),
+      var(--bg-canvas);
+  }
+
+  /* Single source of truth for the primary action */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded border px-4 text-sm font-semibold transition;
+    min-height: 2.5rem;
+  }
+  .btn-primary {
+    @apply border-accent bg-accent text-white hover:bg-accent-strong;
+  }
+  .btn-secondary {
+    @apply border-hairline bg-surface text-ink hover:bg-subtle;
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-ink-soft hover:bg-subtle;
+  }
+  .btn-danger {
+    @apply border-danger-line bg-danger-soft text-danger hover:brightness-95;
+  }
+
+  /* ------------------------------------------------------------------------
+     Outlined field with a notched floating label (Material / Google style).
+
+     No dependency and no JS reading the DOM: the border is a <fieldset>, so its
+     <legend> can cut the notch the label slides into. The label floats on
+     focus, on a filled value (`:not(:placeholder-shown)`, which also catches
+     browser autofill) or whenever the field is permanently floated (textarea,
+     select).
+     ------------------------------------------------------------------------ */
+
+  .field-float {
+    position: relative;
+  }
+
+  /* The outline itself: a legend-driven notch, exactly like Material's. */
+  .field-notch {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    min-width: 0;
+    padding: 0 0.5rem;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    pointer-events: none;
+    transition: border-color 120ms ease, border-width 120ms ease;
+  }
+
+  .field-legend {
+    max-width: 0;
+    height: 0;
+    padding: 0 0.25rem;
+    font-size: 0.8125rem;
+    line-height: 1;
+    white-space: nowrap;
+    visibility: hidden;
+    transition: max-width 140ms ease;
+  }
+
+  .field-legend > span {
+    display: inline-block;
+  }
+
+  .field-label {
+    position: absolute;
+    top: 50%;
+    left: 0.75rem;
+    max-width: calc(100% - 1.5rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.9375rem;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--text-muted);
+    pointer-events: none;
+    transform: translateY(-50%);
+    transition: top 140ms ease, font-size 140ms ease, color 140ms ease;
+  }
+
+  .field-input {
+    position: relative;
+    width: 100%;
+    height: 3rem;
+    padding: 0 0.75rem;
+    border: 0;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 1.0625rem;
+    line-height: 1.2;
+  }
+
+  .field-input:focus {
+    outline: none;
+  }
+
+  /* The resting label already says what the field wants; a format hint only
+     earns its place once the label has moved up. */
+  .field-input::placeholder {
+    color: var(--text-muted);
+  }
+
+  .field-input:not(:focus)::placeholder {
+    color: transparent;
+  }
+
+  .field-input[data-multiline='true'] {
+    height: auto;
+    padding: 1.6rem 0.75rem 0.5rem;
+  }
+
+  /* --- floated ---------------------------------------------------------- */
+
+  .field-float[data-floated='true'] .field-legend,
+  .field-input:not(:placeholder-shown) ~ .field-legend {
+    max-width: 100%;
+  }
+
+  .field-float[data-floated='true'] .field-label,
+  .field-input:not(:placeholder-shown) ~ .field-label {
+    top: 0;
+    font-size: 0.8125rem;
+  }
+
+  /* With a leading icon the resting label starts after it, like the text does. */
+  .field-float[data-icon='true'] .field-label {
+    left: 2.25rem;
+  }
+
+  .field-float[data-icon='true'][data-floated='true'] .field-label,
+  .field-float[data-icon='true'] .field-input:not(:placeholder-shown) ~ .field-label {
+    left: 0.75rem;
+  }
+
+  /* --- focus / error ---------------------------------------------------- */
+
+  .field-input:focus ~ .field-notch {
+    border-color: var(--accent-primary);
+    border-width: 2px;
+  }
+
+  .field-input:focus ~ .field-label {
+    color: var(--accent-ink);
+  }
+
+  /* The dropdown trigger is a button, so its ring lives on the notch. */
+  .select-trigger:focus-visible ~ .field-notch,
+  .field-float[data-open='true'] .field-notch {
+    border-color: var(--accent-primary);
+    border-width: 2px;
+  }
+
+  .select-trigger:focus-visible ~ .field-label,
+  .field-float[data-open='true'] .field-label {
+    color: var(--accent-ink);
+  }
+
+  .field-float[data-error='true'] .field-notch,
+  .field-input[aria-invalid='true'] ~ .field-notch {
+    border-color: var(--accent-danger);
+  }
+
+  .field-float[data-error='true'] .field-label,
+  .field-input[aria-invalid='true'] ~ .field-label {
+    color: var(--accent-danger);
+  }
+
+  .eyebrow {
+    @apply text-xs font-semibold uppercase tracking-wider text-ink-muted;
+  }
+
+  /*
+   * Mobile-first surfaces: on phones there is only the page padding and the
+   * data itself. Borders, fills and inner padding appear from sm upwards.
+   */
+  .surface {
+    @apply min-w-0 border-0 bg-transparent p-0;
+  }
+  @media (min-width: 640px) {
+    .surface {
+      @apply rounded-md border border-hairline bg-surface p-4;
+    }
+  }
+
+  .surface-quiet {
+    @apply min-w-0 border-0 bg-transparent p-0;
+  }
+  @media (min-width: 640px) {
+    .surface-quiet {
+      @apply rounded-md border border-line bg-muted p-3;
+    }
+  }
+
+  /*
+   * Referral plan cards. The icon rail runs the full left edge so the two
+   * plans are told apart by colour before any word is read. Mobile keeps the
+   * page padding (no card frame), only the rail is filled.
+   */
+  .plan-card {
+    @apply flex min-w-0 items-stretch;
+  }
+  @media (min-width: 640px) {
+    .plan-card {
+      @apply overflow-hidden rounded-md border border-hairline bg-surface;
+    }
+  }
+
+  .plan-rail {
+    @apply flex w-11 shrink-0 items-center justify-center rounded-md;
+  }
+  @media (min-width: 640px) {
+    .plan-rail {
+      @apply w-14 rounded-none;
+    }
+  }
+
+  .plan-body {
+    @apply min-w-0 flex-1 space-y-1.5 pl-3;
+  }
+  @media (min-width: 640px) {
+    .plan-body {
+      @apply py-4 pr-4 pl-4;
+    }
+  }
+
+  .divider-list > * + * {
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  /* Benefits carousel: smooth 300ms ease-in-out swap, no borders */
+  .benefit-slide {
+    animation: benefit-slide-in 300ms ease-in-out both;
+  }
+
+  @keyframes benefit-slide-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .benefit-slide {
+      animation: none;
+    }
+  }
+
+  .sheet-frame {
+    @apply mx-auto w-full max-w-[816px] rounded-md border border-hairline bg-white p-4 sm:p-8;
+  }
+
+  /*
+   * Chrome reserved by `AppLayout`. Pages use `page-fill` instead of
+   * `min-h-screen` so the fixed header and footer never push the document past
+   * the viewport.
+   */
+  .page-shell {
+    padding-top: var(--shell-top);
+    padding-bottom: var(--shell-bottom);
+  }
+
+  .page-fill {
+    min-height: calc(100dvh - var(--shell-top) - var(--shell-bottom));
+  }
+
+  /* ------------------------------------------------------------------------
+     Document index — ported from `sober-editorial-html` (assets/sober.css).
+     Desktop: a hover-revealed archival index docked to a scroll-spy tick rail.
+     Mobile: a sticky INDEX bar whose "Índice" button opens a drawer.
+     Class names are kept as the original so the two stay recognisable.
+     ------------------------------------------------------------------------ */
+
+  .mobile-bar {
+    position: sticky;
+    top: var(--shell-top);
+    z-index: 30;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .mobile-bar-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0;
+  }
+
+  .mobile-status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+  }
+
+  .mobile-kicker {
+    flex-shrink: 0;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+  }
+
+  .toc-current-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+
+  details.mobile-toc {
+    position: relative;
+  }
+
+  details.mobile-toc > summary {
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--accent-ink);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  details.mobile-toc > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .mobile-toc-panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: calc(var(--shell-top) + 2.75rem);
+    max-height: 65vh;
+    overflow-y: auto;
+    padding: 0.75rem 1.25rem 1.125rem;
+    background: var(--bg-surface);
+    border-bottom: 2px solid var(--text-primary);
+    box-shadow: var(--shadow-overlay);
+  }
+
+  .mobile-toc-list,
+  .mobile-toc-sublist,
+  .toc-list,
+  .toc-sublist {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .mobile-toc-list li {
+    margin: 0;
+  }
+
+  .mobile-toc-link {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.25rem;
+    padding: 0.375rem 0;
+    border-bottom: 1px solid var(--border-hairline);
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+    text-decoration: none;
+  }
+
+  .mobile-toc-sublist .mobile-toc-link {
+    padding-left: 1.375rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .mobile-toc-link.is-active {
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+
+  .toc-num {
+    flex-shrink: 0;
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+  }
+
+
+  @media (min-width: 1024px) {
+    .mobile-bar {
+      display: none;
+    }
+
+    /* Pinned, the index is a real column: the page grid makes room for it. */
+    .toc-panel {
+      display: block;
+    }
+
+    html.toc-pinned .toc-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 16rem;
+      gap: 1.5rem;
+      align-items: start;
+    }
+
+    html.toc-pinned .toc-layout > main {
+      grid-column: 1;
+      grid-row: 1;
+      margin-top: 0;
+    }
+
+    html.toc-pinned .toc-panel {
+      position: sticky;
+      top: calc(var(--shell-top) + 1rem);
+      grid-column: 2;
+      grid-row: 1;
+      align-self: start;
+    }
+
+    /* Pinned: the panel is the index, so it stops being a floating card. */
+    html.toc-pinned .toc-popover {
+      position: static;
+      width: auto;
+      max-height: none;
+      overflow: visible;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: none;
+    }
+
+    html.toc-pinned .toc-rail {
+      display: none;
+    }
+
+    /* Unpinned: the original dock — tick rail, panel on hover. */
+    html:not(.toc-pinned) .toc-panel {
+      position: fixed;
+      right: max(18px, calc((100vw - 1160px) / 2));
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 30;
+      display: flex;
+      align-items: center;
+    }
+
+    html:not(.toc-pinned) .toc-rail {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 7px;
+      padding: 0.75rem 0.375rem;
+      cursor: pointer;
+    }
+
+    .toc-tick {
+      display: block;
+      height: 2px;
+      width: 16px;
+      background: var(--border-hairline);
+      transition: width 150ms ease, background-color 150ms ease;
+    }
+
+    .toc-tick.is-sub {
+      width: 9px;
+    }
+
+    .toc-tick.is-active {
+      width: 22px;
+      background: var(--accent-primary);
+    }
+
+    html:not(.toc-pinned) .toc-popover {
+      position: absolute;
+      right: calc(100% + 8px);
+      top: 50%;
+      transform: translateY(-50%) translateX(6px);
+      width: 256px;
+      max-height: 78vh;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding: 1.125rem 1rem;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      box-shadow: var(--shadow-overlay);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 160ms ease, transform 160ms ease, visibility 160ms;
+    }
+
+    html:not(.toc-pinned) .toc-popover::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      right: -16px;
+      width: 16px;
+    }
+
+    html:not(.toc-pinned) .toc-panel:hover .toc-popover,
+    html:not(.toc-pinned) .toc-panel:focus-within .toc-popover {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: translateY(-50%) translateX(0);
+    }
+
+    .toc-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding-bottom: 0.5rem;
+      margin-bottom: 0.625rem;
+      border-bottom: 1px solid var(--border-hairline);
+      font-size: 0.6875rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .toc-pin {
+      display: inline-flex;
+      height: 1.5rem;
+      width: 1.5rem;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      color: var(--text-muted);
+      transition: color 120ms ease, background-color 120ms ease;
+    }
+
+    .toc-pin:hover {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+    }
+
+    .toc-pin.is-active {
+      color: var(--accent-ink);
+    }
+
+    .toc-group {
+      margin-bottom: 0.25rem;
+    }
+
+    .toc-link {
+      display: flex;
+      align-items: baseline;
+      gap: 0.4375rem;
+      overflow-wrap: anywhere;
+      padding: 0.25rem 0.375rem;
+      border-left: 2px solid transparent;
+      font-size: 0.75rem;
+      line-height: 1.35;
+      color: var(--text-secondary);
+      text-decoration: none;
+    }
+
+    .toc-link:hover {
+      color: var(--text-primary);
+    }
+
+    .toc-link.is-active {
+      color: var(--accent-ink);
+      font-weight: 600;
+      border-left-color: var(--accent-primary);
+    }
+
+    .toc-sublist {
+      display: none;
+      padding-left: 1rem;
+      margin: 0.125rem 0 0.25rem;
+    }
+
+    .toc-group.is-expanded .toc-sublist {
+      display: block;
+    }
+
+    .toc-sublink {
+      display: block;
+      padding: 0.1875rem 0.375rem;
+      border-left: 1px solid var(--border-hairline);
+      font-size: 0.6875rem;
+      line-height: 1.35;
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+
+    .toc-sublink:hover {
+      color: var(--text-primary);
+    }
+
+    .toc-sublink.is-active {
+      color: var(--accent-ink);
+      font-weight: 600;
+      border-left: 2px solid var(--accent-primary);
+    }
+  }
+
+  /* Below lg the panel is replaced by the sticky bar; the dock never shows. */
+  @media (max-width: 1023.98px) {
+    .toc-panel {
+      display: none;
+    }
+  }
+
+  .toc-layout > main {
+    max-width: 68ch;
+  }
+
+  @media print {
+    .mobile-bar,
+    .toc-panel {
+      display: none !important;
+    }
+  }
+}
+
+/* ==========================================================================
+   Print layer
+   ========================================================================== */
+
 .print-sheet {
   position: relative;
-  background: #ffffff;
-  color: #0f172a;
+  background: var(--print-sheet) !important;
+  color: var(--print-ink);
+  isolation: isolate;
 }
 
 .print-watermark {
@@ -23,12 +973,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   z-index: 0;
 }
 
 .print-watermark img {
-  width: 62%;
-  max-width: 420px;
+  width: 55%;
+  max-width: 360px;
+  height: auto;
   object-fit: contain;
   filter: grayscale(100%);
 }
@@ -44,8 +996,10 @@
     margin: 12mm;
   }
 
+  html,
   body {
     background: #ffffff !important;
+    background-color: #ffffff !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -55,26 +1009,127 @@
   }
 
   .print-sheet {
+    background: #ffffff !important;
     box-shadow: none !important;
     border: none !important;
     padding: 0 !important;
     margin: 0 !important;
     width: 100% !important;
     max-width: none !important;
+    border-radius: 0 !important;
   }
 
+  /* Watermark: always dead-center on every printed page */
   .print-watermark {
     position: fixed !important;
-    top: 50% !important;
-    left: 50% !important;
-    transform: translate(-50%, -50%) !important;
-    inset: auto !important;
-    width: 65vw !important;
+    inset: 0 !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: auto !important;
     height: auto !important;
+    transform: none !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    z-index: 0 !important;
+  }
+
+  .print-watermark img {
+    width: 55vw !important;
+    max-width: 380px !important;
+    height: auto !important;
+    margin: auto !important;
   }
 
   .avoid-break {
     break-inside: avoid;
     page-break-inside: avoid;
   }
+}
+
+/* ==========================================================================
+   Notifications (sonner) — same tokens, never a floating coloured block
+   ========================================================================== */
+
+[data-sonner-toaster] {
+  --normal-bg: var(--bg-surface);
+  --normal-text: var(--text-primary);
+  --normal-border: var(--border-hairline);
+  --success-bg: var(--bg-surface);
+  --success-text: var(--text-primary);
+  --success-border: var(--border-hairline);
+  --error-bg: var(--accent-danger-bg);
+  --error-text: var(--accent-danger);
+  --error-border: var(--accent-danger-border);
+  --warning-bg: var(--status-warn-bg);
+  --warning-text: var(--status-warn-ink);
+  --warning-border: var(--status-warn-border);
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9375rem;
+}
+
+.mp-toast {
+  border-radius: var(--radius-md) !important;
+  border-width: 1px !important;
+  border-style: solid !important;
+  box-shadow: var(--shadow-overlay) !important;
+}
+
+.mp-toast-success {
+  border-left: 3px solid var(--status-ok-ink) !important;
+}
+
+.mp-toast-error {
+  border-left: 3px solid var(--accent-danger) !important;
+}
+
+.mp-toast-warning {
+  border-left: 3px solid var(--status-warn-border) !important;
+}
+
+.mp-toast-info {
+  border-left: 3px solid var(--accent-primary) !important;
+}
+
+.mp-toast-title {
+  font-weight: 600 !important;
+  font-size: 0.9375rem !important;
+}
+
+.mp-toast-desc {
+  font-size: 0.875rem !important;
+  color: var(--text-secondary) !important;
+}
+
+.mp-toast-close {
+  color: var(--text-muted) !important;
+  border-color: var(--border-hairline) !important;
+  background: var(--bg-surface) !important;
+}
+
+/* ==========================================================================
+   Benefit tones — explicit rules (not utilities) so the pastel background
+   can never be lost to purging, class ordering or runtime composition.
+   ========================================================================== */
+
+.mp-tone {
+  transition: background-color 300ms ease-in-out;
+}
+
+.mp-tone[data-tone='blue'] {
+  background-color: var(--pastel-blue, #e7eff2);
+}
+
+.mp-tone[data-tone='sand'] {
+  background-color: var(--pastel-sand, #e6f6f4);
+}
+
+.mp-tone[data-tone='sage'] {
+  background-color: var(--pastel-sage, #d5eeea);
+}
+
+.mp-tone[data-tone='rose'] {
+  background-color: var(--pastel-rose, #eef2f5);
 }

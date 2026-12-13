@@ -1,77 +1,44 @@
-import React, { useState } from 'react';
-import { Fingerprint, KeyRound, Lock, ShieldAlert, Sparkles } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronRight, Fingerprint, KeyRound } from '../ui/brandIcons';
 import { useTranslation } from 'react-i18next';
 import {
-  enrollPasskeyPrf,
-  initializeVault,
-  isWebAuthnSupported,
+  isPlatformAuthenticatorAvailable,
   unlockVaultWithPasskey,
   unlockVaultWithPin,
   unlockVaultWithRecoveryKey,
   type VaultMetaRecord,
 } from '../../crypto/vault';
-import { saveVaultMeta } from '../../db/dexie';
-import { CUSTODY_COPY } from '../../legal/custodyNotices';
+import { TextField } from '../ui/FormControls';
 
 interface VaultLockScreenProps {
-  vaultMeta: VaultMetaRecord | undefined;
+  vaultMeta: VaultMetaRecord;
   onUnlocked: (dek: CryptoKey, meta: VaultMetaRecord) => void;
 }
+
+const WHAT_IS_KEYS = ['offline', 'private', 'free', 'pro'] as const;
 
 export const VaultLockScreen: React.FC<VaultLockScreenProps> = ({ vaultMeta, onUnlocked }) => {
   const { t } = useTranslation();
   const [pin, setPin] = useState('');
-  const [pinConfirm, setPinConfirm] = useState('');
   const [recoveryInput, setRecoveryInput] = useState('');
   const [useRecovery, setUseRecovery] = useState(false);
-  const [generatedRecovery, setGeneratedRecovery] = useState<string | null>(null);
-  const [pendingUnlock, setPendingUnlock] = useState<{ dek: CryptoKey; meta: VaultMetaRecord } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [fingerprintReady, setFingerprintReady] = useState(false);
 
-  const handleSetup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    if (pin.trim().length < 4) {
-      setError(t('auth.pinTooShort'));
-      return;
-    }
-    if (pin !== pinConfirm) {
-      setError(t('auth.pinMismatch'));
-      return;
-    }
-    setBusy(true);
-    try {
-      const { meta, dek, recoveryKey } = await initializeVault(pin);
-      await saveVaultMeta(meta);
-      setGeneratedRecovery(recoveryKey);
-      setPendingUnlock({ dek, meta });
-    } catch {
-      setError('No se pudo crear la bóveda en este dispositivo.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleEnrollBiometric = async () => {
-    if (!pendingUnlock) return;
-    setBusy(true);
-    try {
-      const updated = await enrollPasskeyPrf(pendingUnlock.meta, pendingUnlock.dek);
-      if (updated) {
-        await saveVaultMeta(updated);
-        setPendingUnlock({ ...pendingUnlock, meta: updated });
-      }
-    } catch {
-      // Optional enhancement; PIN remains primary fallback
-    } finally {
-      setBusy(false);
-    }
-  };
+  useEffect(() => {
+    let active = true;
+    if (!vaultMeta.wrappedDekPasskey) return;
+    isPlatformAuthenticatorAvailable().then((ok) => {
+      if (active) setFingerprintReady(ok);
+    });
+    return () => {
+      active = false;
+    };
+  }, [vaultMeta.wrappedDekPasskey]);
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!vaultMeta) return;
     setError('');
     setBusy(true);
     try {
@@ -80,192 +47,117 @@ export const VaultLockScreen: React.FC<VaultLockScreenProps> = ({ vaultMeta, onU
         : await unlockVaultWithPin(vaultMeta, pin);
       onUnlocked(dek, vaultMeta);
     } catch {
-      setError(t('auth.wrongPin'));
+      setError(useRecovery ? t('lock.wrongRecovery') : t('lock.wrongKey'));
     } finally {
       setBusy(false);
     }
   };
 
   const handleBiometricUnlock = async () => {
-    if (!vaultMeta) return;
     setError('');
     setBusy(true);
     try {
       const dek = await unlockVaultWithPasskey(vaultMeta);
       onUnlocked(dek, vaultMeta);
     } catch {
-      setError('No se pudo validar la huella. Usa tu clave personal.');
+      setError(t('lock.fingerprintFailed'));
     } finally {
       setBusy(false);
     }
   };
 
-  if (generatedRecovery && pendingUnlock) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 p-4">
-        <div className="w-full max-w-md space-y-5 rounded-2xl bg-white p-6 shadow-xl">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-              <KeyRound className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold text-slate-900">{t('auth.recoveryTitle')}</h1>
-              <p className="text-xs text-slate-500">Solo tú tienes acceso a esta llave</p>
-            </div>
-          </div>
-
-          <p className="text-sm text-slate-600">{t('auth.recoveryDesc')}</p>
-
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center font-mono text-sm font-bold tracking-wider text-slate-900 select-all">
-            {generatedRecovery}
-          </div>
-
-          {isWebAuthnSupported() && !pendingUnlock.meta.wrappedDekPasskey && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleEnrollBiometric}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
-            >
-              <Fingerprint className="h-4 w-4" /> {t('auth.enableBiometric')}
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => onUnlocked(pendingUnlock.dek, pendingUnlock.meta)}
-            className="w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800"
-          >
-            {t('auth.recoveryConfirm')}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-950 p-4">
-      <div className="w-full max-w-md space-y-5 rounded-2xl bg-white p-6 shadow-xl">
-        <div className="space-y-1 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-white">
-            <Lock className="h-6 w-6" />
-          </div>
-          <h1 className="text-xl font-bold text-slate-900">{t('app.name')}</h1>
-          <p className="text-xs font-medium text-slate-500">{t('app.tagline')}</p>
-        </div>
+    <div className="page-fill flex flex-col bg-hope-center">
+      <h1 className="sr-only">{t('app.name')}</h1>
 
-        {/* Zero-Jargon Custody Notice + Premium Auto-Backup CTA */}
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
-          <div className="mb-1 flex items-center gap-1.5 font-bold">
-            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-700" />
-            <span>{CUSTODY_COPY.title}</span>
-          </div>
-          <p className="leading-relaxed text-amber-900">{CUSTODY_COPY.body}</p>
-          <p className="mt-2 inline-flex items-center gap-1 font-semibold text-slate-900">
-            <Sparkles className="h-3.5 w-3.5 text-blue-600" /> {CUSTODY_COPY.premiumAutoBackupCta}
-          </p>
-        </div>
+      <div className="mx-auto flex w-full max-w-[480px] flex-1 flex-col justify-center px-4 pb-24 pt-6">
+        {/*
+          The card is the only thing in the column. The disclosure below is
+          absolutely positioned, so opening it grows downward and can never
+          re-centre (and therefore never move) the login.
+        */}
+        <div className="relative">
+          <div className="surface space-y-4 sm:p-6">
+            <p className="text-xs text-ink-muted">{t('lock.sessionNote')}</p>
 
-        {!vaultMeta ? (
-          <form onSubmit={handleSetup} className="space-y-3">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                {t('auth.pinLabel')}
-              </label>
-              <input
-                type="password"
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-slate-900 focus:outline-none"
-                placeholder="••••••"
-                required
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                {t('auth.pinConfirmLabel')}
-              </label>
-              <input
-                type="password"
-                value={pinConfirm}
-                onChange={(e) => setPinConfirm(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-slate-900 focus:outline-none"
-                placeholder="••••••"
-                required
-              />
-            </div>
-            {error && <p className="text-xs font-medium text-red-600">{error}</p>}
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              {busy ? 'Protegiendo...' : t('auth.createVault')}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={handleUnlock} className="space-y-3">
-            {vaultMeta.wrappedDekPasskey && (
+            <form onSubmit={handleUnlock} className="space-y-3">
+              {!useRecovery ? (
+                <TextField
+                  id="unlock-pin"
+                  label={t('lock.keyPrompt')}
+                  type="password"
+                  value={pin}
+                  onChange={setPin}
+                  autoComplete="current-password"
+                  required
+                  hideRequiredMark
+                />
+              ) : (
+                <TextField
+                  id="unlock-recovery"
+                  label={t('lock.recoveryLabel')}
+                  value={recoveryInput}
+                  onChange={setRecoveryInput}
+                  className="uppercase"
+                  autoComplete="off"
+                  spellCheck={false}
+                  required
+                />
+              )}
+
+              {error && <p className="text-sm font-semibold text-danger">{error}</p>}
+
+              <button type="submit" disabled={busy} className="btn btn-primary w-full py-3 disabled:opacity-60">
+                {busy ? t('lock.opening') : t('lock.enter')}
+              </button>
+            </form>
+
+            {fingerprintReady && (
               <button
                 type="button"
                 disabled={busy}
                 onClick={handleBiometricUnlock}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700"
+                className="btn btn-secondary w-full py-3"
               >
-                <Fingerprint className="h-5 w-5" /> {t('auth.unlockBiometric')}
+                <Fingerprint className="h-4 w-4 text-accent-ink" /> {t('lock.fingerprint')}
               </button>
             )}
 
-            {!useRecovery ? (
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  {t('auth.unlockTitle')}
-                </label>
-                <input
-                  type="password"
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-slate-900 focus:outline-none"
-                  placeholder="Tu clave o PIN"
-                  required
-                />
-              </div>
-            ) : (
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Clave de recuperación
-                </label>
-                <input
-                  type="text"
-                  value={recoveryInput}
-                  onChange={(e) => setRecoveryInput(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-xs focus:border-slate-900 focus:outline-none"
-                  placeholder="XXXX-XXXX-XXXX-..."
-                  required
-                />
-              </div>
-            )}
-
-            {error && <p className="text-xs font-medium text-red-600">{error}</p>}
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              {busy ? 'Abriendo...' : t('auth.unlockButton')}
-            </button>
-
             <button
               type="button"
-              onClick={() => setUseRecovery((v) => !v)}
-              className="w-full text-center text-xs font-medium text-slate-500 hover:text-slate-800"
+              onClick={() => {
+                setUseRecovery((v) => !v);
+                setError('');
+              }}
+              className="flex w-full items-center justify-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink"
             >
-              {useRecovery ? 'Volver a clave personal' : '¿Olvidaste tu clave? Usar clave de recuperación'}
+              <KeyRound className="h-3.5 w-3.5" />
+              {useRecovery ? t('lock.useKey') : t('lock.useRecovery')}
             </button>
-          </form>
-        )}
+          </div>
+
+          {/*
+            Everything under the card lives in one absolute stack. The card is
+            the only in-flow element, so it is centred on the viewport and the
+            disclosure can open without ever re-centring (moving) it.
+          */}
+          <div className="absolute left-0 right-0 top-full mt-6 space-y-6">
+            <details className="group border-t border-hairline pt-3 text-sm text-ink-soft">
+              <summary className="flex cursor-pointer list-none items-center gap-2 text-left text-xs font-semibold text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 transition-transform group-open:rotate-90" />
+                {t('lock.whatIs')}
+              </summary>
+              <ul className="mt-2 space-y-1.5 pl-5 text-sm">
+                {WHAT_IS_KEYS.map((key) => (
+                  <li key={key}>· {t(`lock.whatIsPoints.${key}`)}</li>
+                ))}
+              </ul>
+            </details>
+          </div>
+        </div>
       </div>
     </div>
   );
 };
+
+export default VaultLockScreen;

@@ -1,4 +1,5 @@
 import type { WatermarkStyleOption } from '../types';
+import { translate as t } from '../i18n';
 
 export interface WatermarkPreset {
   id: WatermarkStyleOption;
@@ -14,42 +15,121 @@ export interface WatermarkPreset {
 export const NANO_BANANA_WATERMARK_BASE_CONFIG = {
   modelTarget: 'nano-banana-or-flux',
   aspect_ratio: '1:1',
-  outputColorHex: '#222222',
+  outputColorHex: '#0F2D3A',
   background: 'pure transparent',
   printOpacityDefault: 0.09,
   basePrompt:
-    "Create a crisp, ultra-clean, high-resolution minimalist vector-style logo emblem extracted from the central icon in the reference image paired cleanly with the text '{{CLINIC_NAME}}' underneath in clean bold geometric sans-serif typography. Render it in sleek monochrome dark charcoal gray (#222222) on a pure transparent background, flat vector precision, razor-sharp edges, no colored background, no clutter, no shadows, designed specifically to be used as a high-quality medical document watermark.",
+    "Create a crisp, ultra-clean, high-resolution minimalist vector-style logo emblem extracted from the central icon in the reference image paired cleanly with the text '{{CLINIC_NAME}}' underneath in clean bold geometric sans-serif typography. Render it in sleek monochrome deep clinical petrol (#0F2D3A) on a pure transparent background, flat vector precision, razor-sharp edges, no colored background, no clutter, no shadows, designed specifically to be used as a high-quality medical document watermark.",
 } as const;
 
 export const WATERMARK_STYLE_OPTIONS: WatermarkPreset[] = [
   {
     id: 'emblem_text',
-    label: 'Emblema + Texto Minimalista',
-    description: 'Ícono principal limpio con el nombre de tu consultorio debajo (estilo Opti Rápido).',
+    get label() {
+      return t('watermarkStyles.emblem_text.label');
+    },
+    get description() {
+      return t('watermarkStyles.emblem_text.description');
+    },
     promptModifier: 'Central minimalist icon paired with bold geometric clinic name underneath.',
   },
   {
     id: 'icon_only',
-    label: 'Solo Ícono Central',
-    description: 'Únicamente el símbolo de tu logo centrado para máxima limpieza detrás de tablas.',
+    get label() {
+      return t('watermarkStyles.icon_only.label');
+    },
+    get description() {
+      return t('watermarkStyles.icon_only.description');
+    },
     promptModifier: 'Isolate only the central graphic symbol with zero text, centered symmetrically.',
   },
   {
     id: 'clinical_outline',
-    label: 'Línea Fina Clínica',
-    description: 'Trazado line-art delgado de bajo consumo de tinta ideal para impresoras blanco y negro.',
+    get label() {
+      return t('watermarkStyles.clinical_outline.label');
+    },
+    get description() {
+      return t('watermarkStyles.clinical_outline.description');
+    },
     promptModifier: 'Convert emblem into ultra-clean thin monochrome line-art outlines with zero solid fills.',
   },
   {
     id: 'institutional_seal',
-    label: 'Sello Institucional Circular',
-    description: 'Emblema enmarcado en doble aro circular con nombre y especialidad tipo sello médico.',
+    get label() {
+      return t('watermarkStyles.institutional_seal.label');
+    },
+    get description() {
+      return t('watermarkStyles.institutional_seal.description');
+    },
     promptModifier: 'Frame the icon inside a refined double-ring circular medical seal with clinic name arched around it.',
   },
 ];
 
-// Replace with Carlos's production WhatsApp number (E.164 without '+') before Saturday demo
-export const CONCIERGE_WHATSAPP_NUMBER = '584120000000';
+/** Production concierge: +58 412 467 5911 (E.164 without the plus). */
+const FALLBACK_CONCIERGE_NUMBER = '584124675911';
+
+function readEnvNumber(): string {
+  const fromEnv =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? import.meta.env.VITE_CONCIERGE_WHATSAPP_NUMBER
+      : undefined;
+  const digits = String(fromEnv ?? '').replace(/\D/g, '');
+  return digits.length >= 10 ? digits : FALLBACK_CONCIERGE_NUMBER;
+}
+
+/** Comes from `VITE_CONCIERGE_WHATSAPP_NUMBER`, with the production number as fallback. */
+export const CONCIERGE_WHATSAPP_NUMBER = readEnvNumber();
+
+export type ConciergeIntent =
+  | 'logo'
+  | 'pro'
+  | 'founder'
+  | 'team'
+  | 'university'
+  | 'backup'
+  | 'support';
+
+/**
+ * WhatsApp copy lives in `src/i18n/es.json` (`concierge.*`). The first line
+ * always states the intention so the reply needs no follow-up questions.
+ */
+export function conciergeIntentLine(intent: ConciergeIntent): string {
+  return t(`concierge.intents.${intent}`);
+}
+
+export interface ConciergeRequestParams {
+  intent: ConciergeIntent;
+  doctorName?: string;
+  clinicName?: string;
+  specialty?: string;
+  details?: string;
+  whatsappNumber?: string;
+}
+
+/** Builds a wa.me link whose first line states the intention explicitly. */
+export function buildConciergeWhatsAppUrl(params: ConciergeRequestParams): string {
+  const phone = (params.whatsappNumber || CONCIERGE_WHATSAPP_NUMBER).replace(/\D/g, '');
+  const unspecified = t('concierge.unspecified');
+  const lines = [
+    t('concierge.greeting'),
+    conciergeIntentLine(params.intent),
+    t('concierge.professional', { value: params.doctorName?.trim() || unspecified }),
+    t('concierge.clinic', { value: params.clinicName?.trim() || unspecified }),
+    t('concierge.specialty', { value: params.specialty?.trim() || unspecified }),
+  ];
+  if (params.details?.trim()) lines.push(t('concierge.detail', { value: params.details.trim() }));
+  return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
+/** Kept for backwards compatibility: the single "generate my logo" button. */
+export function buildLogoRequestWhatsAppUrl(params: {
+  doctorName?: string;
+  clinicName?: string;
+  specialty?: string;
+  whatsappNumber?: string;
+}): string {
+  return buildConciergeWhatsAppUrl({ ...params, intent: 'logo' });
+}
 
 export function buildWatermarkPrompt(styleId: WatermarkStyleOption, clinicName: string): string {
   const preset = WATERMARK_STYLE_OPTIONS.find((p) => p.id === styleId) ?? WATERMARK_STYLE_OPTIONS[0];
@@ -60,6 +140,7 @@ export function buildWatermarkPrompt(styleId: WatermarkStyleOption, clinicName: 
   return `${base} Style direction: ${preset.promptModifier}`;
 }
 
+/** Legacy helper (4 style presets) — the UI no longer asks for a style. */
 export function buildWatermarkRequestWhatsAppUrl(params: {
   doctorName: string;
   clinicName: string;
@@ -67,17 +148,12 @@ export function buildWatermarkRequestWhatsAppUrl(params: {
   styleId: WatermarkStyleOption;
   whatsappNumber?: string;
 }): string {
-  const preset =
-    WATERMARK_STYLE_OPTIONS.find((p) => p.id === params.styleId) ?? WATERMARK_STYLE_OPTIONS[0];
-  const phone = (params.whatsappNumber || CONCIERGE_WHATSAPP_NUMBER).replace(/\D/g, '');
-  const message = [
-    'Hola Carlos, uso Medica Permanente y quiero convertir mi logo en marca de agua profesional.',
-    `• Profesional: ${params.doctorName || 'Sin especificar'}`,
-    `• Consultorio: ${params.clinicName || 'Sin especificar'}`,
-    `• Especialidad: ${params.specialty || 'Sin especificar'}`,
-    `• Estilo elegido: ${preset.label} (${preset.id})`,
-    'Te adjunto mi logo a continuación:',
-  ].join('\n');
-
-  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+  return buildConciergeWhatsAppUrl({
+    intent: 'logo',
+    doctorName: params.doctorName,
+    clinicName: params.clinicName,
+    specialty: params.specialty,
+    details: params.styleId,
+    whatsappNumber: params.whatsappNumber,
+  });
 }
