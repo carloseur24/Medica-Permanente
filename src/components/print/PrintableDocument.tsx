@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { Bold, Italic, List, Printer, Underline } from 'lucide-react';
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Bold,
+  Italic,
+  List,
+  Printer,
+  Settings2,
+  Underline,
+} from '../ui/brandIcons';
+import { useTranslation } from 'react-i18next';
 import type { Consultation, Patient, PrintFormatLayer, TemplateSchema } from '../../types';
 import {
   getBlockStyle,
@@ -9,7 +20,9 @@ import {
 } from '../../print/formatEngine';
 import { compileMedicalReport } from '../../templates/reportCompiler';
 import { buildInformedConsentText } from '../../legal/informedConsent';
+import { fieldLabel, sectionTitle, templateName } from '../../i18n/templateText';
 import { CanvasOverlay } from '../editor/CanvasOverlay';
+import { SelectField } from '../ui/FormControls';
 
 interface PrintableDocumentProps {
   mode: 'history' | 'report';
@@ -17,6 +30,9 @@ interface PrintableDocumentProps {
   patient: Patient;
   template: TemplateSchema;
   onUpdatePrintFormatting: (next: PrintFormatLayer) => void;
+  /** Live watermark resolved by the caller; legacy records fall back to their frozen copy. */
+  watermarkBase64?: string;
+  watermarkOpacity?: number;
 }
 
 export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
@@ -25,10 +41,19 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
   patient,
   template,
   onUpdatePrintFormatting,
+  watermarkBase64,
+  watermarkOpacity,
 }) => {
+  const { t } = useTranslation();
   const [selectedBlock, setSelectedBlock] = useState<string>('global');
+  const [showStyle, setShowStyle] = useState(false);
   const activeStyle = getBlockStyle(consultation.printFormatting, selectedBlock);
-  const report = compileMedicalReport(consultation, patient, template);
+  const report = compileMedicalReport(consultation, patient, template, (_title, sectionId) => {
+    const section = template.sections.find((item) => item.id === sectionId);
+    return section ? sectionTitle(t, template.id, section) : _title;
+  });
+  // The watermark is branding, not clinical data: always the current one.
+  const opacity = watermarkOpacity ?? 0.09;
 
   const toggleStyle = (patch: Parameters<typeof updateBlockStyle>[2]) => {
     onUpdatePrintFormatting(updateBlockStyle(consultation.printFormatting, selectedBlock, patch));
@@ -40,7 +65,7 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
     if (st.listStyle === 'bullet') {
       const items = splitTextToListItems(text);
       return (
-        <ul className={`list-disc pl-5 space-y-0.5 ${cls}`}>
+        <ul className={`list-disc space-y-0.5 pl-5 ${cls}`}>
           {items.map((item, idx) => (
             <li key={idx}>{item}</li>
           ))}
@@ -50,135 +75,214 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
     return <p className={`whitespace-pre-wrap ${cls}`}>{text}</p>;
   };
 
-  const globalFont =
-    activeStyle.fontFamily === 'serif'
-      ? 'font-serif'
-      : activeStyle.fontFamily === 'mono'
-      ? 'font-mono'
-      : 'font-sans';
+  const chip = (active: boolean) =>
+    `rounded border p-1.5 ${
+      active ? 'border-accent bg-accent text-white' : 'border-hairline bg-surface text-ink-soft'
+    }`;
 
   return (
-    <div className="space-y-4">
-      {/* Separated Print Formatting Toolbar (presentation-only, never mutates clinical values) */}
-      <div className="no-print flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-          Estilo de impresión ({selectedBlock === 'global' ? 'Documento' : selectedBlock})
-        </span>
-        <div className="h-4 w-px bg-slate-200" />
-        <select
-          value={activeStyle.fontFamily}
-          onChange={(e) => toggleStyle({ fontFamily: e.target.value as 'sans' | 'serif' | 'mono' })}
-          className="rounded-md border border-slate-300 px-2 py-1 text-xs"
-        >
-          <option value="sans">Fuente Moderna</option>
-          <option value="serif">Fuente Clásica</option>
-          <option value="mono">Fuente Técnica</option>
-        </select>
+    <div className="space-y-3">
+      <div className="no-print flex flex-wrap items-center gap-2 rounded border border-hairline bg-surface p-2.5">
         <button
           type="button"
-          onClick={() => toggleStyle({ bold: !activeStyle.bold })}
-          className={`rounded-md p-1.5 ${activeStyle.bold ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}`}
-          title="Negrita"
+          onClick={() => setShowStyle((v) => !v)}
+          aria-expanded={showStyle}
+          className="btn btn-secondary text-sm"
         >
-          <Bold className="h-3.5 w-3.5" />
+          <Settings2 className="h-4 w-4" /> {t('print.style')}
         </button>
-        <button
-          type="button"
-          onClick={() => toggleStyle({ italic: !activeStyle.italic })}
-          className={`rounded-md p-1.5 ${activeStyle.italic ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}`}
-          title="Cursiva"
-        >
-          <Italic className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => toggleStyle({ underline: !activeStyle.underline })}
-          className={`rounded-md p-1.5 ${activeStyle.underline ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}`}
-          title="Subrayado"
-        >
-          <Underline className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            toggleStyle({ listStyle: activeStyle.listStyle === 'bullet' ? 'none' : 'bullet' })
-          }
-          className={`rounded-md p-1.5 ${
-            activeStyle.listStyle === 'bullet' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
-          }`}
-          title="Viñetas"
-        >
-          <List className="h-3.5 w-3.5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-        >
-          <Printer className="h-4 w-4" /> Imprimir / Guardar PDF
+        <p className="min-w-0 flex-1 text-xs text-ink-muted">
+          {showStyle ? t('print.styleHintOpen') : t('print.styleHintClosed')}
+        </p>
+        <button type="button" onClick={() => window.print()} className="btn btn-primary text-sm">
+          <Printer className="h-4 w-4" /> {t('print.printNow')}
         </button>
       </div>
 
-      {/* Letter-size Printable Sheet */}
-      <div
-        className={`print-sheet mx-auto max-w-[816px] rounded-xl border border-slate-200 bg-white p-8 shadow-sm ${globalFont}`}
-      >
-        {consultation.doctorSnapshot.watermarkBase64 && (
-          <div className="print-watermark">
+      {showStyle && (
+        <div className="no-print space-y-3 rounded border border-hairline bg-muted p-3">
+          <div className="w-full sm:w-72">
+            <SelectField
+              label={t('print.applyTo')}
+              value={selectedBlock}
+              onChange={setSelectedBlock}
+              options={[
+                { value: 'global', label: t('print.wholeDocument') },
+                ...template.sections
+                  .filter((section) => section.kind !== 'consent_block')
+                  .map((section) => ({
+                    value: section.id,
+                    label: sectionTitle(t, template.id, section),
+                  })),
+                { value: 'diagnostico', label: t('print.diagnosis') },
+                { value: 'tratamiento', label: t('print.treatment') },
+              ]}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="w-40">
+              <SelectField
+                label={t('print.font')}
+                value={activeStyle.fontFamily}
+                onChange={(value) => toggleStyle({ fontFamily: value as 'sans' | 'serif' | 'mono' })}
+                options={[
+                  { value: 'sans', label: t('print.fontNormal') },
+                  { value: 'serif', label: t('print.fontClassic') },
+                  { value: 'mono', label: t('print.fontTechnical') },
+                ]}
+              />
+            </div>
+            <div className="w-40">
+              <SelectField
+                label={t('print.size')}
+                value={activeStyle.fontSize}
+                onChange={(value) => toggleStyle({ fontSize: value as 'sm' | 'base' | 'lg' })}
+                options={[
+                  { value: 'sm', label: t('print.sizeSmall') },
+                  { value: 'base', label: t('print.sizeNormal') },
+                  { value: 'lg', label: t('print.sizeLarge') },
+                ]}
+              />
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => toggleStyle({ bold: !activeStyle.bold })}
+                className={chip(activeStyle.bold)}
+                title={t('print.bold')}
+                aria-label={t('print.bold')}
+                aria-pressed={activeStyle.bold}
+              >
+                <Bold className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleStyle({ italic: !activeStyle.italic })}
+                className={chip(activeStyle.italic)}
+                title={t('print.italic')}
+                aria-label={t('print.italic')}
+                aria-pressed={activeStyle.italic}
+              >
+                <Italic className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleStyle({ underline: !activeStyle.underline })}
+                className={chip(activeStyle.underline)}
+                title={t('print.underline')}
+                aria-label={t('print.underline')}
+                aria-pressed={activeStyle.underline}
+              >
+                <Underline className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleStyle({ listStyle: activeStyle.listStyle === 'bullet' ? 'none' : 'bullet' })}
+                className={chip(activeStyle.listStyle === 'bullet')}
+                title={t('print.bullets')}
+                aria-label={t('print.bullets')}
+                aria-pressed={activeStyle.listStyle === 'bullet'}
+              >
+                <List className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => toggleStyle({ align: 'left' })}
+                className={chip(activeStyle.align === 'left')}
+                title={t('print.alignLeft')}
+                aria-label={t('print.alignLeft')}
+                aria-pressed={activeStyle.align === 'left'}
+              >
+                <AlignLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleStyle({ align: 'center' })}
+                className={chip(activeStyle.align === 'center')}
+                title={t('print.alignCenter')}
+                aria-label={t('print.alignCenter')}
+                aria-pressed={activeStyle.align === 'center'}
+              >
+                <AlignCenter className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleStyle({ align: 'right' })}
+                className={chip(activeStyle.align === 'right')}
+                title={t('print.alignRight')}
+                aria-label={t('print.alignRight')}
+                aria-pressed={activeStyle.align === 'right'}
+              >
+                <AlignRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <p className="text-xs text-ink-muted">{t('print.pdfTip')}</p>
+        </div>
+      )}
+
+      {/* Letter-size sheet — always pure white */}
+      <div className="print-sheet sheet-frame">
+        {watermarkBase64 && (
+          <div className="print-watermark" aria-hidden="true">
             <img
-              src={consultation.doctorSnapshot.watermarkBase64}
-              alt="Marca de agua"
-              style={{ opacity: consultation.doctorSnapshot.watermarkOpacity ?? 0.09 }}
+              src={watermarkBase64}
+              alt=""
+              style={{ opacity }}
             />
           </div>
         )}
 
         <div className="print-content space-y-5">
-          {/* Header */}
-          <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3">
-            <div>
-              <h1 className="text-xl font-bold tracking-tight uppercase">
-                {mode === 'history' ? template.name : 'INFORME MÉDICO / CLÍNICO'}
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-[color:var(--print-ink)] pb-3">
+            <div className="min-w-0">
+              <h1 className="text-lg font-bold uppercase tracking-tight">
+                {mode === 'history' ? templateName(t, template) : t('print.reportTitle')}
               </h1>
-              <p className="text-sm font-semibold text-slate-800">
-                {consultation.doctorSnapshot.clinicName}
+              <p className="text-sm font-semibold">{consultation.doctorSnapshot.clinicName}</p>
+              <p className="text-sm text-ink-soft">
+                {consultation.doctorSnapshot.fullName}
+                {consultation.doctorSnapshot.specialty ? ` · ${consultation.doctorSnapshot.specialty}` : ''}
               </p>
-              <p className="text-xs text-slate-600">
-                {consultation.doctorSnapshot.fullName} · {consultation.doctorSnapshot.specialty}
-              </p>
-              <p className="text-xs text-slate-500">
-                {consultation.doctorSnapshot.university} · {consultation.doctorSnapshot.registryId}
+              <p className="text-xs text-ink-muted">
+                {[consultation.doctorSnapshot.university, consultation.doctorSnapshot.registryId]
+                  .filter(Boolean)
+                  .join(' · ')}
               </p>
             </div>
             <div className="text-right text-xs">
-              <p className="font-semibold">N° Historia: {consultation.historyNumber}</p>
-              <p>Fecha: {consultation.consultationDate}</p>
+              <p className="font-semibold">
+                {t('print.historyNumber', { number: consultation.historyNumber })}
+              </p>
+              <p>{t('print.date', { date: consultation.consultationDate })}</p>
               {consultation.doctorSnapshot.clinicPhone && (
-                <p className="text-slate-500">{consultation.doctorSnapshot.clinicPhone}</p>
+                <p className="text-ink-muted">{consultation.doctorSnapshot.clinicPhone}</p>
               )}
             </div>
           </div>
 
-          {/* Patient Identification */}
-          <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-md border border-slate-300 bg-white/80 p-3 text-xs sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded border border-hairline p-3 text-xs sm:grid-cols-3">
             <div>
-              <span className="font-semibold">Paciente:</span> {patient.fullName}
+              <span className="font-semibold">{t('print.patient')}</span> {patient.fullName || '—'}
             </div>
             <div>
-              <span className="font-semibold">C.I.:</span> {patient.cedula}
+              <span className="font-semibold">{t('print.cedula')}</span> {patient.cedula || '—'}
             </div>
             <div>
-              <span className="font-semibold">Edad / Sexo:</span> {patient.age || '—'} / {patient.sex || '—'}
+              <span className="font-semibold">{t('print.ageSex')}</span> {patient.age || '—'} / {patient.sex || '—'}
             </div>
             <div>
-              <span className="font-semibold">Teléfono:</span> {patient.phone || '—'}
+              <span className="font-semibold">{t('print.phone')}</span> {patient.phone || '—'}
             </div>
             <div>
-              <span className="font-semibold">Ocupación:</span> {patient.occupation || '—'}
+              <span className="font-semibold">{t('print.occupation')}</span> {patient.occupation || '—'}
             </div>
             <div>
-              <span className="font-semibold">Dirección:</span> {patient.address || '—'}
+              <span className="font-semibold">{t('print.address')}</span> {patient.address || '—'}
             </div>
           </div>
 
@@ -186,15 +290,13 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
             <div className="space-y-4">
               {report.rxFinal && Object.keys(report.rxFinal).length > 0 && (
                 <div className="avoid-break space-y-1">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    Fórmula Definitiva (RX Final)
-                  </h2>
-                  <table className="w-full border-collapse border border-slate-400 text-xs">
+                  <h2 className="text-xs font-bold uppercase tracking-wider">{t('print.rxTitle')}</h2>
+                  <table className="w-full border-collapse border border-hairline text-xs">
                     <thead>
-                      <tr className="bg-slate-100/80">
-                        <th className="border border-slate-400 px-2 py-1 text-left">Ojo</th>
+                      <tr className="bg-subtle">
+                        <th className="border border-hairline px-2 py-1 text-left">{t('print.eye')}</th>
                         {['ESF', 'CIL', 'EJE', 'ADD', 'CERCA', 'AV LEJOS', 'AV CERCA'].map((c) => (
-                          <th key={c} className="border border-slate-400 px-2 py-1">
+                          <th key={c} className="border border-hairline px-2 py-1">
                             {c}
                           </th>
                         ))}
@@ -203,9 +305,9 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
                     <tbody>
                       {['O.D', 'O.I'].map((row) => (
                         <tr key={row}>
-                          <td className="border border-slate-400 px-2 py-1 font-semibold">{row}</td>
+                          <td className="border border-hairline px-2 py-1 font-semibold">{row}</td>
                           {['ESF', 'CIL', 'EJE', 'ADD', 'CERCA', 'AV LEJOS', 'AV CERCA'].map((col) => (
-                            <td key={col} className="border border-slate-400 px-2 py-1 text-center">
+                            <td key={col} className="border border-hairline px-2 py-1 text-center">
                               {report.rxFinal?.[`${row}__${col}`] || '—'}
                             </td>
                           ))}
@@ -218,20 +320,18 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
 
               {report.sectionFindings.length > 0 && (
                 <div className="space-y-2">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    Hallazgos y Observaciones por Sección
-                  </h2>
+                  <h2 className="text-xs font-bold uppercase tracking-wider">{t('print.findingsTitle')}</h2>
                   {report.sectionFindings.map((f) => (
                     <div
                       key={f.sectionId}
                       onClick={() => setSelectedBlock(`comment_${f.sectionId}`)}
                       className={`avoid-break cursor-pointer rounded border p-2.5 ${
                         selectedBlock === `comment_${f.sectionId}`
-                          ? 'border-blue-500 ring-1 ring-blue-300'
-                          : 'border-slate-200'
+                          ? 'border-accent ring-1 ring-accent'
+                          : 'border-line'
                       }`}
                     >
-                      <p className="mb-1 text-xs font-bold text-slate-800">{f.sectionTitle}</p>
+                      <p className="mb-1 text-xs font-bold">{f.sectionTitle}</p>
                       {renderStyledText(`comment_${f.sectionId}`, f.comment)}
                     </div>
                   ))}
@@ -241,21 +341,21 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
               <div
                 onClick={() => setSelectedBlock('diagnostico')}
                 className={`avoid-break cursor-pointer rounded border p-3 ${
-                  selectedBlock === 'diagnostico' ? 'border-blue-500 ring-1 ring-blue-300' : 'border-slate-300'
+                  selectedBlock === 'diagnostico' ? 'border-accent ring-1 ring-accent' : 'border-hairline'
                 }`}
               >
-                <p className="mb-1 text-xs font-bold uppercase">Diagnóstico (Dx)</p>
-                {renderStyledText('diagnostico', report.diagnosis || 'Sin diagnóstico registrado.')}
+                <p className="mb-1 text-xs font-bold uppercase">{t('print.diagnosisTitle')}</p>
+                {renderStyledText('diagnostico', report.diagnosis || t('print.noDiagnosis'))}
               </div>
 
               <div
                 onClick={() => setSelectedBlock('tratamiento')}
                 className={`avoid-break cursor-pointer rounded border p-3 ${
-                  selectedBlock === 'tratamiento' ? 'border-blue-500 ring-1 ring-blue-300' : 'border-slate-300'
+                  selectedBlock === 'tratamiento' ? 'border-accent ring-1 ring-accent' : 'border-hairline'
                 }`}
               >
-                <p className="mb-1 text-xs font-bold uppercase">Indicaciones y Tratamiento (Tx)</p>
-                {renderStyledText('tratamiento', report.treatment || 'Sin indicaciones registradas.')}
+                <p className="mb-1 text-xs font-bold uppercase">{t('print.treatmentTitle')}</p>
+                {renderStyledText('tratamiento', report.treatment || t('print.noTreatment'))}
               </div>
             </div>
           ) : (
@@ -263,8 +363,8 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
               {template.sections.map((section) => {
                 if (section.kind === 'consent_block') {
                   return (
-                    <div key={section.id} className="avoid-break rounded border border-slate-300 p-3 text-[11px] leading-relaxed">
-                      <p className="mb-1 font-bold uppercase">Consentimiento Informado</p>
+                    <div key={section.id} className="avoid-break rounded border border-hairline p-3 text-xs leading-relaxed">
+                      <p className="mb-1 font-bold uppercase">{t('print.consentTitle')}</p>
                       <p>{buildInformedConsentText(patient, consultation.doctorSnapshot)}</p>
                     </div>
                   );
@@ -278,13 +378,11 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
                     key={section.id}
                     onClick={() => setSelectedBlock(section.id)}
                     className={`avoid-break cursor-pointer space-y-2 rounded border p-3 ${
-                      selectedBlock === section.id
-                        ? 'border-blue-500 ring-1 ring-blue-300'
-                        : 'border-slate-200'
+                      selectedBlock === section.id ? 'border-accent ring-1 ring-accent' : 'border-line'
                     }`}
                   >
-                    <h2 className="border-b border-slate-200 pb-1 text-xs font-bold uppercase tracking-wide text-slate-800">
-                      {section.title}
+                    <h2 className="border-b border-line pb-1 text-xs font-bold uppercase tracking-wide">
+                      {sectionTitle(t, template.id, section)}
                     </h2>
 
                     {section.fields && (
@@ -294,7 +392,7 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
                           if (!v || typeof v !== 'string') return null;
                           return (
                             <div key={f.id} className={f.colSpan === 2 ? 'col-span-2' : ''}>
-                              <span className="font-semibold text-slate-700">{f.label}: </span>
+                              <span className="font-semibold">{fieldLabel(t, template.id, f)}: </span>
                               {renderStyledText(section.id, v)}
                             </div>
                           );
@@ -304,12 +402,12 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
 
                     {section.matrix && (
                       <div className="overflow-x-auto">
-                        <table className="w-full border-collapse border border-slate-400 text-[11px]">
+                        <table className="w-full border-collapse border border-hairline text-xs">
                           <thead>
-                            <tr className="bg-slate-100/80">
-                              <th className="border border-slate-400 px-1.5 py-1 text-left"></th>
+                            <tr className="bg-subtle">
+                              <th className="border border-hairline px-1.5 py-1 text-left"></th>
                               {section.matrix.columns.map((col) => (
-                                <th key={col} className="border border-slate-400 px-1.5 py-1">
+                                <th key={col} className="border border-hairline px-1.5 py-1">
                                   {col}
                                 </th>
                               ))}
@@ -321,14 +419,9 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
                                 (consultation.values?.[section.id] as Record<string, string>) ?? {};
                               return (
                                 <tr key={row}>
-                                  <td className="border border-slate-400 px-1.5 py-1 font-semibold">
-                                    {row}
-                                  </td>
+                                  <td className="border border-hairline px-1.5 py-1 font-semibold">{row}</td>
                                   {section.matrix!.columns.map((col) => (
-                                    <td
-                                      key={col}
-                                      className="border border-slate-400 px-1.5 py-1 text-center"
-                                    >
+                                    <td key={col} className="border border-hairline px-1.5 py-1 text-center">
                                       {matrixVals[`${row}__${col}`] || ''}
                                     </td>
                                   ))}
@@ -352,8 +445,8 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
                       )}
 
                     {comment && comment.trim().length > 0 && (
-                      <div className="rounded bg-slate-50/90 p-2 text-xs">
-                        <span className="font-semibold">Observaciones: </span>
+                      <div className="rounded bg-muted p-2 text-xs">
+                        <span className="font-semibold">{t('print.observations')} </span>
                         {renderStyledText(`comment_${section.id}`, comment)}
                       </div>
                     )}
@@ -363,19 +456,18 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
             </div>
           )}
 
-          {/* Mandatory Venezuelan Medico-Legal Footer */}
           <div className="avoid-break mt-8 grid grid-cols-3 gap-6 pt-8 text-center text-xs">
-            <div className="border-t border-slate-700 pt-1.5">
-              <p className="font-semibold">{consultation.doctorSnapshot.fullName}</p>
-              <p className="text-[11px] text-slate-600">Firma y Sello Húmedo</p>
+            <div className="border-t border-[color:var(--print-ink)] pt-1.5">
+              <p className="font-semibold">{consultation.doctorSnapshot.fullName || '\u00A0'}</p>
+              <p className="text-xs text-ink-muted">{t('print.signatureDoctor')}</p>
             </div>
-            <div className="border-t border-slate-700 pt-1.5">
-              <p className="font-semibold">Paciente / Representante</p>
-              <p className="text-[11px] text-slate-600">Firma y C.I.</p>
+            <div className="border-t border-[color:var(--print-ink)] pt-1.5">
+              <p className="font-semibold">{t('print.signaturePatient')}</p>
+              <p className="text-xs text-ink-muted">{t('print.signaturePatientHint')}</p>
             </div>
             <div className="flex flex-col items-center">
-              <div className="h-14 w-16 rounded border border-dashed border-slate-400" />
-              <p className="mt-1 text-[11px] text-slate-600">Huella Digital</p>
+              <div className="h-14 w-16 rounded border border-dashed border-hairline" />
+              <p className="mt-1 text-xs text-ink-muted">{t('print.fingerprint')}</p>
             </div>
           </div>
         </div>
@@ -383,3 +475,5 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
     </div>
   );
 };
+
+export default PrintableDocument;
