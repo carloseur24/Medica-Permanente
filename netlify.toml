@@ -2,6 +2,14 @@
   command = "npm run build"
   publish = "dist"
 
+# WhatsApp concierge number (E.164, no "+"). Override in the Netlify UI if it changes.
+[build.environment]
+  VITE_CONCIERGE_WHATSAPP_NUMBER = "584124675911"
+
+# Google OAuth 2.0 Web client ID (public, not a secret). Set it in the Netlify UI:
+# Site settings → Environment variables → VITE_GOOGLE_CLIENT_ID.
+# Setup: docs/reference/google-drive-oauth.md
+
 [[redirects]]
   from = "/.well-known/*"
   to = "/.well-known/:splat"
@@ -25,7 +33,12 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), geolocation=(), microphone=(self)"
-    Content-Security-Policy = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self' data:;"
+    Content-Security-Policy = "default-src 'self'; img-src 'self' data: blob: https://*.googleusercontent.com; style-src 'self' 'unsafe-inline'; script-src 'self' https://accounts.google.com; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com; frame-src https://accounts.google.com; font-src 'self' data:;"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
 
 [[headers]]
   for = "/sw.js"
