@@ -19,7 +19,11 @@ export interface CryptoEnvelope {
   ct: string; // base64 AES-256-GCM ciphertext + auth tag
 }
 
-export interface DoctorSettings {
+/**
+ * Identifying professional/clinic data. Stays inside the encrypted vault:
+ * a name, a registry number or a logo identifies a person.
+ */
+export interface DoctorIdentity {
   id: 'primary';
   fullName: string;
   specialty: string;
@@ -29,14 +33,54 @@ export interface DoctorSettings {
   clinicName: string;
   clinicPhone: string;
   clinicAddress: string;
-  watermarkBase64: string; // data:image/png;base64,... or '/assets/optirapido-watermark.png'
+  watermarkBase64: string; // data:image/png;base64,... (no bundled default; the doctor uploads their own)
+  updatedAt: string;
+}
+
+/**
+ * Platform preferences. Nothing here identifies a patient or a professional,
+ * so it is stored in clear text and is readable before the vault is unlocked.
+ */
+export interface DoctorPreferences {
+  id: 'primary';
   watermarkOpacity: number; // 0.05 to 0.2
   defaultFontFamily: 'sans' | 'serif' | 'mono';
   licenseTier: LicenseTier;
   updatedAt: string;
 }
 
-export type DoctorSnapshot = Omit<DoctorSettings, 'id' | 'licenseTier' | 'updatedAt'>;
+/** Joined identity + preferences, kept for callers that still want one object. */
+export type DoctorSettings = DoctorIdentity & DoctorPreferences;
+
+/**
+ * Frozen professional data printed with a record: who signed it, at emission
+ * time. The watermark is branding, not clinical data, so it is not frozen —
+ * the print layer resolves it live from the current identity and preferences.
+ */
+export interface DoctorSnapshot {
+  fullName: string;
+  specialty: string;
+  university: string;
+  certifications: string;
+  registryId: string;
+  clinicName: string;
+  clinicPhone: string;
+  clinicAddress: string;
+}
+
+/**
+ * The fields a doctor edits in the patient form. It is also the shape of a
+ * patient draft, which is why it lives here instead of inside the modal.
+ */
+export interface PatientFormValues {
+  fullName: string;
+  cedula: string;
+  age: string;
+  sex: 'F' | 'M' | 'Otro' | '';
+  phone: string;
+  occupation: string;
+  address: string;
+}
 
 export interface Patient {
   id: string;
@@ -111,14 +155,15 @@ export interface FieldDef {
   id: string;
   label: string;
   type: FieldInputType;
-  placeholder?: string;
   options?: string[];
   colSpan?: 1 | 2;
 }
 
 export interface MatrixTableConfig {
-  rows: string[]; // e.g. ['O.D', 'O.I']
+  rows: string[]; // e.g. ['O.D', 'O.I'] or any two comparable items
   columns: string[]; // e.g. ['ESF', 'CIL', 'EJE', 'ADD', ...]
+  /** Label of the first (row-name) column. Falls back to a generic "Concepto". */
+  rowHeader?: string;
 }
 
 export type TemplateSectionKind =
@@ -157,6 +202,8 @@ export interface CustomFieldExtension {
   title: string;
   kind: 'text' | 'number' | 'yes_no_obs' | 'select' | 'matrix_row' | 'custom_image_canvas';
   options?: string[];
+  /** Row names for a comparative table. Any specialty can name its own two items. */
+  rows?: string[];
   customImageBase64?: string;
   createdAt: string;
 }
