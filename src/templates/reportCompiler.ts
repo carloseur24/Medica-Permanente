@@ -8,7 +8,9 @@ import type {
 export function compileMedicalReport(
   consultation: Consultation,
   patient: Patient,
-  template: TemplateSchema
+  template: TemplateSchema,
+  /** Optional translator for section titles (keeps this module i18n-free). */
+  titleOf?: (sectionTitle: string, sectionId: string) => string
 ): CompiledMedicalReport {
   const sectionFindings: CompiledMedicalReport['sectionFindings'] = [];
 
@@ -17,7 +19,7 @@ export function compileMedicalReport(
     if (typeof rawComment === 'string' && rawComment.trim().length > 0) {
       sectionFindings.push({
         sectionId: section.id,
-        sectionTitle: section.title,
+        sectionTitle: titleOf ? titleOf(section.title, section.id) : section.title,
         comment: rawComment.trim(),
       });
     }

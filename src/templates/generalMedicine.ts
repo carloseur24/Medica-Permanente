@@ -2,7 +2,7 @@ import type { TemplateSchema } from '../types';
 
 export const GENERAL_MEDICINE_TEMPLATE: TemplateSchema = {
   id: 'general_medicine_v1',
-  name: 'Medicina General (Consulta Externa)',
+  name: 'Medicina General',
   specialty: 'Medicina General',
   description: 'Plantilla ágil multi-especialidad para anamnesis, signos vitales, examen físico, diagnóstico y tratamiento.',
   sections: [
