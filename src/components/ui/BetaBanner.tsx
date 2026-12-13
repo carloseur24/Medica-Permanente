@@ -1,44 +1,42 @@
 import React, { useState } from 'react';
-import { Gift, Sparkles, X } from 'lucide-react';
-import { BETA_MODE_UNLOCK_ALL } from '../../templates/config';
-import { BETA_PROGRAM_COPY } from '../../legal/betaNotice';
+import { Gift, X } from './brandIcons';
+import { useTranslation } from 'react-i18next';
+import { BETA_MODE_UNLOCK_ALL, BETA_REWARD_MONTHS } from '../../templates/config';
 
 interface BetaBannerProps {
   onOpenPlans: () => void;
 }
 
+/**
+ * Second navbar: a full-bleed strip that sits flush under the fixed header and
+ * scrolls with the page. The message is one short line (clamped to two) plus the
+ * link to Cuenta, where the whole beta detail lives.
+ */
 export const BetaBanner: React.FC<BetaBannerProps> = ({ onOpenPlans }) => {
+  const { t } = useTranslation();
   const [dismissed, setDismissed] = useState(false);
 
   if (!BETA_MODE_UNLOCK_ALL || dismissed) return null;
 
   return (
-    <div className="no-print mb-4 rounded-xl border border-indigo-200 bg-indigo-50/90 p-3.5 text-xs text-indigo-950 shadow-sm">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-start gap-2.5">
-          <Gift className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">
-                {BETA_PROGRAM_COPY.badge}
-              </span>
-              <span className="font-bold text-indigo-950">{BETA_PROGRAM_COPY.bannerTitle}</span>
-            </div>
-            <p className="leading-relaxed text-indigo-900">{BETA_PROGRAM_COPY.bannerBody}</p>
-            <button
-              type="button"
-              onClick={onOpenPlans}
-              className="mt-1 inline-flex items-center gap-1 font-semibold text-indigo-700 hover:underline"
-            >
-              <Sparkles className="h-3.5 w-3.5" /> {BETA_PROGRAM_COPY.bannerCta} →
-            </button>
-          </div>
-        </div>
+    <div className="no-print border-b border-accent bg-accent-soft">
+      <div className="flex w-full items-center gap-2 px-4 py-2 text-sm text-ink sm:px-6">
+        <Gift className="h-4 w-4 shrink-0 text-accent-ink" />
+        <p className="line-clamp-2 min-w-0 flex-1 leading-snug">
+          <span className="font-bold">{t('beta.bannerShort', { months: BETA_REWARD_MONTHS })}</span>{' '}
+          <button
+            type="button"
+            onClick={onOpenPlans}
+            className="font-semibold text-accent-ink underline-offset-2 hover:underline"
+          >
+            {t('beta.bannerCta')} →
+          </button>
+        </p>
         <button
           type="button"
           onClick={() => setDismissed(true)}
-          aria-label="Ocultar aviso Beta"
-          className="rounded-md p-1 text-indigo-700 hover:bg-indigo-100"
+          aria-label={t('common.close')}
+          className="rounded p-1 text-ink-muted hover:bg-subtle"
         >
           <X className="h-4 w-4" />
         </button>
@@ -46,3 +44,5 @@ export const BetaBanner: React.FC<BetaBannerProps> = ({ onOpenPlans }) => {
     </div>
   );
 };
+
+export default BetaBanner;
