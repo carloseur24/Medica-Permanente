@@ -258,7 +258,7 @@ describe('Phase 7 Verification — Crypto, Offline DB, Templates, Print Layer & 
   it('Watermark Nano Banana config has 4 styles, valid WhatsApp URI, and custody notices contain zero technical jargon', () => {
     expect(WATERMARK_STYLE_OPTIONS).toHaveLength(4);
     expect(NANO_BANANA_WATERMARK_BASE_CONFIG.aspect_ratio).toBe('1:1');
-    expect(NANO_BANANA_WATERMARK_BASE_CONFIG.outputColorHex).toBe('#222222');
+    expect(NANO_BANANA_WATERMARK_BASE_CONFIG.outputColorHex).toBe('#0F2D3A');
 
     const prompt = buildWatermarkPrompt('emblem_text', 'Óptica Opti Rápido');
     expect(prompt).toContain('Óptica Opti Rápido');
