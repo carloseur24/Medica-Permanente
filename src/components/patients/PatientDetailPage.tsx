@@ -1,8 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, FileText, Pencil, Search, Trash2 } from '../ui/brandIcons';
 import { useTranslation } from 'react-i18next';
-import type { Consultation, Patient, PatientFormValues } from '../../types';
-import { getTemplateById } from '../../templates/extensions';
+import type {
+  Consultation,
+  CustomFieldExtension,
+  CustomFormat,
+  Patient,
+  PatientFormValues,
+} from '../../types';
+import { resolveTemplate } from '../../templates/customFormats';
 import {
   isWithinTimeFilter,
   matchesQuery,
@@ -20,8 +26,13 @@ interface PatientDetailPageProps {
   patient: Patient;
   consultations: Consultation[];
   drafts: PatientDraftStore;
+  /** Saved formats + modules, so a renamed format shows its current name. */
+  formats: CustomFormat[];
+  extensions: CustomFieldExtension[];
   onBack: () => void;
   onCreateHistory: (templateId: string) => void;
+  onCreateFormat: () => void;
+  lockedFormatIds?: string[];
   onOpenConsultation: (consultation: Consultation) => void;
   onDeleteConsultation: (consultation: Consultation) => Promise<void>;
   onUpdatePatient: (values: PatientFormValues) => Promise<void>;
@@ -34,8 +45,12 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
   patient,
   consultations,
   drafts,
+  formats,
+  extensions,
   onBack,
   onCreateHistory,
+  onCreateFormat,
+  lockedFormatIds,
   onOpenConsultation,
   onDeleteConsultation,
   onUpdatePatient,
@@ -52,7 +67,11 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
     return consultations
       .filter((consultation) => isWithinTimeFilter(consultation.consultationDate, timeFilter))
       .filter((consultation) => {
-        const template = getTemplateById(consultation.templateId);
+        const template = resolveTemplate(consultation.templateId, {
+          formats,
+          extensions,
+          consultationId: consultation.id,
+        });
         return matchesQuery(
           [
             consultation.historyNumber,
@@ -64,7 +83,17 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
         );
       })
       .sort((a, b) => b.consultationDate.localeCompare(a.consultationDate));
-  }, [consultations, query, timeFilter, t]);
+  }, [consultations, query, timeFilter, t, formats, extensions]);
+
+  /**
+   * A saved format is the doctor's own name; a built-in keeps the short
+   * specialty label it has always shown in this list.
+   */
+  const templateLabel = (templateId: string): string => {
+    const format = formats.find((item) => item.id === templateId);
+    if (format) return format.name;
+    return templateSpecialty(t, resolveTemplate(templateId, { formats, extensions }));
+  };
 
   const handleDeleteHistory = async (consultation: Consultation) => {
     await onDeleteConsultation(consultation);
@@ -87,24 +116,24 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
 
   return (
     <div className="space-y-5">
-      <button type="button" onClick={onBack} className="btn btn-ghost -ml-2 px-2 text-sm">
+      <button type="button" onClick={onBack} className="btn btn-ghost btn-inline -ml-2 px-2 text-sm">
         <ArrowLeft className="h-4 w-4" /> {t('histories.backToPatients')}
       </button>
 
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4">
+      <header className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
             {patient.fullName || t('histories.noName')}
           </h1>
-          <p className="mt-1 text-sm text-ink-muted">
+          <p className="mt-1 break-words text-base text-ink-muted">
             {[patient.cedula, patient.age, sexLabel, patient.phone, patient.occupation]
               .filter(Boolean)
               .join(' · ') || t('histories.noData')}
           </p>
-          {patient.address && <p className="text-sm text-ink-muted">{patient.address}</p>}
+          {patient.address && <p className="break-words text-base text-ink-muted">{patient.address}</p>}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
           <button type="button" onClick={() => setShowEdit(true)} className="btn btn-secondary text-sm">
             <Pencil className="h-4 w-4" /> {t('common.edit')}
           </button>
@@ -118,10 +147,10 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
         </div>
       </header>
 
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+        <div className="min-w-0">
           <h2 className="text-base font-bold text-ink">{t('histories.title')}</h2>
-          <p className="text-sm text-ink-muted">
+          <p className="text-base text-ink-muted">
             {consultations.length === 0
               ? t('histories.countEmpty')
               : t('histories.countTotal', {
@@ -130,7 +159,12 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                 })}
           </p>
         </div>
-        <NewHistoryMenu onCreate={onCreateHistory} />
+        <NewHistoryMenu
+          formats={formats}
+          lockedFormatIds={lockedFormatIds}
+          onCreate={onCreateHistory}
+          onCreateFormat={onCreateFormat}
+        />
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -139,6 +173,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
             value={query}
             onChange={setQuery}
             label={t('histories.searchLabel')}
+            placeholder={t('histories.searchPlaceholder')}
             type="search"
             inputMode="search"
             aria-label={t('histories.searchLabel')}
@@ -165,14 +200,13 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
           <p className="mt-2 text-sm font-semibold text-ink">
             {consultations.length === 0 ? t('histories.emptyTitle') : t('histories.noMatchTitle')}
           </p>
-          <p className="mx-auto mt-1 max-w-reading text-sm text-ink-muted">
+          <p className="mx-auto mt-1 max-w-reading text-base text-ink-muted">
             {consultations.length === 0 ? t('histories.emptyBody') : t('histories.noMatchBody')}
           </p>
         </div>
       ) : (
         <ul className="divide-y divide-[color:var(--border-subtle)] border-t border-hairline sm:rounded-md sm:border sm:border-hairline sm:bg-surface">
           {histories.map((consultation) => {
-            const template = getTemplateById(consultation.templateId);
             return (
               <li key={consultation.id} className="flex items-stretch">
                 <button
@@ -181,10 +215,10 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                   className="flex min-w-0 flex-1 items-center gap-3 px-1 py-3 text-left hover:bg-subtle sm:px-3"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-base font-semibold text-ink">
-                      {templateSpecialty(t, template)}
+                    <span className="block break-words text-base font-semibold text-ink">
+                      {templateLabel(consultation.templateId)}
                     </span>
-                    <span className="block truncate text-sm text-ink-muted">
+                    <span className="block break-words text-sm text-ink-muted">
                       {consultation.historyNumber} · {consultation.consultationDate}
                     </span>
                   </span>
@@ -193,7 +227,7 @@ export const PatientDetailPage: React.FC<PatientDetailPageProps> = ({
                   type="button"
                   onClick={() => setPendingHistory(consultation)}
                   aria-label={t('histories.deleteAria', { number: consultation.historyNumber })}
-                  className="shrink-0 px-2 text-ink-muted hover:text-danger sm:px-3"
+                  className="flex min-h-11 min-w-11 shrink-0 items-center justify-center text-ink-muted hover:text-danger sm:px-3"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

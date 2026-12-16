@@ -6,6 +6,7 @@ import { matchesQuery } from '../../lib/search';
 import { PatientFormModal } from './PatientFormModal';
 import { ConfirmDeleteModal } from '../ui/ConfirmDeleteModal';
 import { DemoPatientNote } from './DemoPatientNote';
+import { InstallBanner } from '../ui/InstallBanner';
 import { TextField } from '../ui/FormControls';
 import type { PatientDraftStore } from '../../hooks/useClinic';
 
@@ -15,6 +16,7 @@ interface PatientsPageProps {
   drafts: PatientDraftStore;
   onCreatePatient: (values: PatientFormValues) => Promise<void>;
   onOpenPatient: (patient: Patient) => void;
+  onOpenTips?: () => void;
   onDeletePatient: (patient: Patient) => Promise<void>;
 }
 
@@ -26,6 +28,7 @@ export const PatientsPage: React.FC<PatientsPageProps> = ({
   drafts,
   onCreatePatient,
   onOpenPatient,
+  onOpenTips,
   onDeletePatient,
 }) => {
   const { t } = useTranslation();
@@ -66,10 +69,11 @@ export const PatientsPage: React.FC<PatientsPageProps> = ({
 
   return (
     <div className="space-y-4">
+      <InstallBanner onOpenTips={onOpenTips} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">{t('patients.title')}</h1>
-          <p className="text-sm text-ink-muted">
+          <p className="text-base text-ink-muted">
             {patients.length === 0 ? t('patients.emptyList') : t('patients.count', { count: patients.length })}
           </p>
         </div>
@@ -82,6 +86,7 @@ export const PatientsPage: React.FC<PatientsPageProps> = ({
         value={query}
         onChange={setQuery}
         label={t('patients.searchLabel')}
+        placeholder={t('patients.searchPlaceholder')}
         aria-label={t('patients.searchLabel')}
         type="search"
         inputMode="search"
@@ -95,7 +100,7 @@ export const PatientsPage: React.FC<PatientsPageProps> = ({
           <p className="mt-2 text-sm font-semibold text-ink">
             {patients.length === 0 ? t('patients.emptyTitle') : t('patients.noMatch')}
           </p>
-          <p className="mx-auto mt-1 max-w-reading text-sm text-ink-muted">
+          <p className="mx-auto mt-1 max-w-reading text-base text-ink-muted">
             {patients.length === 0 ? t('patients.emptyBody') : t('patients.noMatchBody')}
           </p>
         </div>

@@ -74,6 +74,7 @@ export const DriveRestorePrompt: React.FC = () => {
       onClose={close}
       closeLabel={t('common.cancel')}
       icon={<CloudUpload className="h-4 w-4" />}
+      variant="info"
       footer={
         <>
           <button

@@ -157,6 +157,8 @@ export interface FieldDef {
   type: FieldInputType;
   options?: string[];
   colSpan?: 1 | 2;
+  /** Optional format example shown inside the field while its label is visible. */
+  placeholder?: string;
 }
 
 export interface MatrixTableConfig {
@@ -198,7 +200,16 @@ export interface TemplateSchema {
 
 export interface CustomFieldExtension {
   id: string;
+  /**
+   * Format (or legacy built-in) this module belongs to. Empty when the row is
+   * a dynamic section that only lives inside one history (`consultationId`).
+   */
   templateId: string;
+  /**
+   * When set, the section was added while filling that history and never leaks
+   * into other histories. Permanent modules omit this and use `templateId`.
+   */
+  consultationId?: string;
   title: string;
   kind: 'text' | 'number' | 'yes_no_obs' | 'select' | 'matrix_row' | 'custom_image_canvas';
   options?: string[];
@@ -206,6 +217,24 @@ export interface CustomFieldExtension {
   rows?: string[];
   customImageBase64?: string;
   createdAt: string;
+}
+
+/**
+ * A doctor-authored format. It never mutates its base: hiding and ordering live
+ * here, so the built-in template stays intact and every change is reversible.
+ * The name is personal data, so it travels inside the encrypted payload.
+ */
+export interface CustomFormat {
+  id: string;
+  name: string;
+  /** Id of the built-in template this format is built on. */
+  baseTemplateId: string;
+  /** Sections the doctor chose to hide. Never includes a required section. */
+  hiddenSectionIds: string[];
+  /** Visible section ids in display order. Unknown ids are ignored when composing. */
+  sectionOrder: string[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface CompiledMedicalReport {

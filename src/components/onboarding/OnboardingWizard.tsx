@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Fingerprint, KeyRound, ShieldCheck, X } from '../ui/brandIcons';
+import { Fingerprint, KeyRound, ShieldCheck, X } from '../ui/brandIcons';
 import { useTranslation } from 'react-i18next';
 import {
   enrollPasskeyPrf,
@@ -10,18 +10,27 @@ import {
 import { saveVaultMeta } from '../../db/dexie';
 import { TextField } from '../ui/FormControls';
 import { RecoveryKeyActions } from '../ui/RecoveryKeyActions';
+import { LegalAcceptance } from '../legal/LegalAcceptance';
 
 interface OnboardingWizardProps {
   onComplete: (dek: CryptoKey, meta: VaultMetaRecord) => void;
   onCancel: () => void;
+  /** True when the current legal version was already accepted on this device. */
+  legalAccepted: boolean;
+  onAcceptLegal: () => void;
 }
 
-// The legal step lives above the wizard now (`App` gates the whole app), so by
-// the time this dialog mounts the doctor has already accepted the documents.
-type Step = 'clave' | 'recuperacion' | 'huella' | 'fin';
-const STEP_ORDER: Step[] = ['clave', 'recuperacion', 'huella'];
+// First run order: create the key, accept the documents, store the recovery
+// key, then optional quick unlock. Existing doctors with an outdated policy
+// are still gated separately before unlocking.
+type Step = 'clave' | 'politica' | 'recuperacion' | 'huella' | 'fin';
 
-export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, onCancel }) => {
+export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
+  onComplete,
+  onCancel,
+  legalAccepted,
+  onAcceptLegal,
+}) => {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>('clave');
   const [pin, setPin] = useState('');
@@ -42,12 +51,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
     };
   }, []);
 
-  const stepLabel = (key: Step) => {
-    if (key === 'clave') return t('onboarding.steps.key');
-    if (key === 'recuperacion') return t('onboarding.steps.recovery');
-    return t('onboarding.steps.fingerprint');
-  };
-
   const handleCreateKey = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -61,16 +64,22 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
     }
     setBusy(true);
     try {
+      // The vault is only written when the wizard finishes. Closing the modal
+      // now discards this in-memory key and leaves no usable half-made vault.
       const created = await initializeVault(pin);
-      await saveVaultMeta(created.meta);
       setRecoveryKey(created.recoveryKey);
       setSession({ dek: created.dek, meta: created.meta });
-      setStep('recuperacion');
+      setStep(legalAccepted ? 'recuperacion' : 'politica');
     } catch {
       setError(t('onboarding.key.createFailed'));
     } finally {
       setBusy(false);
     }
+  };
+
+  const persistAndComplete = async (dek: CryptoKey, meta: VaultMetaRecord) => {
+    await saveVaultMeta(meta);
+    onComplete(dek, meta);
   };
 
   const markRecoveryStored = async () => {
@@ -79,12 +88,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
       ...session.meta,
       recoveryAcknowledgedAt: new Date().toISOString(),
     };
-    await saveVaultMeta(meta);
     setSession({ ...session, meta });
   };
 
   const continueAfterRecovery = async () => {
-    if (!session) return;
+    if (!session || !session.meta.recoveryAcknowledgedAt) return;
     setBusy(true);
     try {
       const available = await isPlatformAuthenticatorAvailable();
@@ -93,8 +101,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
         setStep('huella');
       } else {
         setStep('fin');
-        onComplete(session.dek, session.meta);
+        await persistAndComplete(session.dek, session.meta);
       }
+    } catch {
+      setError(t('onboarding.finishFailed'));
+      setStep('recuperacion');
     } finally {
       setBusy(false);
     }
@@ -112,8 +123,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
         setError(t('onboarding.fingerprint.unavailable'));
         return;
       }
-      await saveVaultMeta(updated);
-      onComplete(session.dek, updated);
+      try {
+        await persistAndComplete(session.dek, updated);
+      } catch {
+        setError(t('onboarding.finishFailed'));
+      }
     } catch {
       setError(t('onboarding.fingerprint.failed'));
     } finally {
@@ -121,7 +135,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
     }
   };
 
-  const activeStep: Step = step === 'fin' ? 'huella' : step;
+  const canCreateKey = pin.trim().length >= 4 && pin === pinConfirm;
 
   return (
     <div
@@ -130,11 +144,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
       aria-labelledby="onboarding-eyebrow"
       className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-[rgba(20,24,30,0.45)] p-0 sm:items-center sm:p-6"
     >
-      <div className="h-dvh w-full max-w-none overflow-y-auto border-0 bg-surface p-4 sm:h-auto sm:max-h-[94vh] sm:max-w-[616px] sm:rounded-lg sm:border sm:border-hairline sm:p-6">
-        <div className="flex items-center justify-between gap-3">
+      <div className="flex h-dvh w-full max-w-none flex-col overflow-hidden border-0 bg-surface p-4 sm:block sm:h-auto sm:max-h-[94vh] sm:max-w-[616px] sm:overflow-y-auto sm:rounded-lg sm:border sm:border-hairline sm:p-6">
+        <div className="flex shrink-0 items-center justify-between gap-3">
           <p id="onboarding-eyebrow" className="eyebrow">
             {t('onboarding.eyebrow')}
           </p>
+          {/* Step badges were removed on purpose: each step's title and lead explain it. */}
           <button
             type="button"
             onClick={onCancel}
@@ -145,35 +160,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
           </button>
         </div>
 
-        <ol className="mt-4 flex flex-wrap items-center gap-2 text-xs font-semibold">
-          {STEP_ORDER.map((item, index) => {
-            if (item === 'huella' && !biometricAvailable) return null;
-            const currentIndex = STEP_ORDER.indexOf(activeStep);
-            const state = index < currentIndex ? 'done' : index === currentIndex ? 'current' : 'next';
-            return (
-              <li
-                key={item}
-                className={`inline-flex items-center gap-1.5 rounded border px-2 py-1 ${
-                  state === 'current'
-                    ? 'border-accent bg-accent-soft text-accent-ink'
-                    : state === 'done'
-                      ? 'border-hairline bg-surface text-ink-soft'
-                      : 'border-line bg-transparent text-ink-muted'
-                }`}
-              >
-                {state === 'done' ? <Check className="h-3 w-3" /> : <span>{index + 1}</span>}
-                {stepLabel(item)}
-              </li>
-            );
-          })}
-        </ol>
-
-        <div className="mt-5">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto sm:block sm:overflow-visible">
+        <div className="my-auto pt-5">
           {step === 'clave' && (
             <form onSubmit={handleCreateKey} className="space-y-5">
               <div>
                 <h1 className="text-xl font-bold text-ink">{t('onboarding.key.title')}</h1>
-                <p className="mt-1.5 text-sm text-ink-soft">{t('onboarding.key.lead')}</p>
+                <p className="mt-1.5 text-base text-ink-soft">{t('onboarding.key.lead')}</p>
               </div>
 
               <div className="space-y-3">
@@ -199,15 +192,29 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
 
               {error && <p className="text-sm font-semibold text-danger">{error}</p>}
 
-              <button type="submit" disabled={busy} className="btn btn-primary w-full py-3 disabled:opacity-60">
+              <button
+                type="submit"
+                disabled={busy || !canCreateKey}
+                className="btn btn-primary w-full py-3 disabled:cursor-not-allowed disabled:border-hairline disabled:bg-subtle disabled:text-ink-muted"
+              >
                 {busy ? t('onboarding.key.preparing') : t('onboarding.key.continue')}
               </button>
 
-              <p className="flex items-start gap-2 text-xs text-ink-muted">
+              <p className="flex items-start gap-2 text-base text-ink-muted">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent-ink" />
                 {t('onboarding.key.privacy')}
               </p>
             </form>
+          )}
+
+          {step === 'politica' && (
+            <LegalAcceptance
+              embedded
+              onAccepted={() => {
+                onAcceptLegal();
+                setStep('recuperacion');
+              }}
+            />
           )}
 
           {step === 'recuperacion' && (
@@ -218,7 +225,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
                 </span>
                 <div>
                   <h1 className="text-xl font-bold text-ink">{t('onboarding.recovery.title')}</h1>
-                  <p className="mt-1 text-sm text-ink-soft">{t('onboarding.recovery.lead')}</p>
+                  <p className="mt-1 text-base text-ink-soft">{t('onboarding.recovery.lead')}</p>
                 </div>
               </div>
 
@@ -233,13 +240,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
               <button
                 type="button"
                 onClick={continueAfterRecovery}
-                disabled={busy}
-                className="btn btn-primary w-full py-3 disabled:opacity-50"
+                disabled={busy || !session?.meta.recoveryAcknowledgedAt}
+                className="btn btn-primary w-full py-3 disabled:cursor-not-allowed disabled:border-hairline disabled:bg-subtle disabled:text-ink-muted"
               >
                 {busy ? t('common.saving') : t('onboarding.recovery.continue')}
               </button>
 
-              <p className="text-center text-xs text-ink-muted">{t('onboarding.recovery.laterNote')}</p>
+              <p className="text-center text-base text-ink-muted">{t('onboarding.recovery.laterNote')}</p>
             </div>
           )}
 
@@ -251,7 +258,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
                 </span>
                 <div>
                   <h1 className="text-xl font-bold text-ink">{t('onboarding.fingerprint.title')}</h1>
-                  <p className="mt-1 text-sm text-ink-soft">{t('onboarding.fingerprint.lead')}</p>
+                  <p className="mt-1 text-base text-ink-soft">{t('onboarding.fingerprint.lead')}</p>
                 </div>
               </div>
 
@@ -269,23 +276,33 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete, 
 
               <button
                 type="button"
-                onClick={() => session && onComplete(session.dek, session.meta)}
+                onClick={() => {
+                  if (!session) return;
+                  setBusy(true);
+                  setStep('fin');
+                  void persistAndComplete(session.dek, session.meta).catch(() => {
+                    setError(t('onboarding.finishFailed'));
+                    setStep('huella');
+                    setBusy(false);
+                  });
+                }}
                 disabled={busy}
                 className="btn btn-secondary w-full py-3 disabled:opacity-60"
               >
                 {t('onboarding.fingerprint.skip')}
               </button>
 
-              <p className="text-xs text-ink-muted">{t('onboarding.fingerprint.laterNote')}</p>
+              <p className="text-base text-ink-muted">{t('onboarding.fingerprint.laterNote')}</p>
             </div>
           )}
 
           {step === 'fin' && (
             <div className="space-y-4">
               <h1 className="text-xl font-bold text-ink">{t('onboarding.done.title')}</h1>
-              <p className="text-sm text-ink-soft">{t('onboarding.done.lead')}</p>
+              <p className="text-base text-ink-soft">{t('onboarding.done.lead')}</p>
             </div>
           )}
+        </div>
         </div>
       </div>
     </div>

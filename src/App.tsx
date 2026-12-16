@@ -16,7 +16,9 @@ import {
   saveVaultMeta,
 } from './db/dexie';
 import { generateVaultId, type VaultMetaRecord } from './crypto/vault';
-import { getTemplateById } from './templates/extensions';
+import { CUSTOM_FORMAT_TEMPLATE_ID } from './templates/extensions';
+import { resolveTemplate } from './templates/customFormats';
+import { getLockedFormatIds } from './templates/entitlements';
 import { ensureFirstRunPatient } from './db/firstRun';
 import { BrandMark } from './components/ui/BrandMark';
 import { isOnboardingComplete, markOnboardingComplete } from './lib/onboarding';
@@ -34,8 +36,11 @@ import {
   useConsultationCountsQuery,
   useConsultationsQuery,
   useCreateConsultation,
+  useCreateCustomFormat,
   useCreatePatient,
   useDeleteConsultation,
+  useDeleteExtension,
+  useCustomFormatsQuery,
   useDeletePatient,
   useExtensionsQuery,
   useIdentityQuery,
@@ -57,7 +62,6 @@ import { SettingsAndPlansView, type SettingsTab } from './components/settings/Se
 import { BetaBanner } from './components/ui/BetaBanner';
 import { DriveAutoBackup } from './components/ui/DriveAutoBackup';
 import { DriveRestorePrompt } from './components/ui/DriveRestorePrompt';
-import { IosInstallGuard } from './components/ui/IosInstallGuard';
 import { LegalPage } from './components/legal/LegalPage';
 import { LegalAcceptance } from './components/legal/LegalAcceptance';
 import { acceptLegal, hasAcceptedLegal } from './lib/legalAcceptance';
@@ -118,6 +122,7 @@ export const App: React.FC = () => {
   const preferencesQuery = usePreferencesQuery(!legalDocument);
   const countsQuery = useConsultationCountsQuery(dek);
   const extensionsQuery = useExtensionsQuery(dek);
+  const formatsQuery = useCustomFormatsQuery(dek);
 
   const createPatient = useCreatePatient(dek);
   const updatePatient = useUpdatePatient(dek);
@@ -127,14 +132,17 @@ export const App: React.FC = () => {
   const deleteConsultationMutation = useDeleteConsultation(dek);
   const saveSettings = useSaveSettings(dek);
   const addExtension = useAddExtension(dek);
+  const deleteExtension = useDeleteExtension(dek);
   const drafts = usePatientDraft(dek);
 
   const patients = patientsQuery.data ?? [];
   const consultations = consultationsQuery.data ?? [];
   const extensions = extensionsQuery.data ?? [];
+  const customFormats = formatsQuery.data ?? [];
   const preferences = preferencesQuery.data ?? DEFAULT_DOCTOR_PREFERENCES;
   const identity = identityQuery.data ?? DEFAULT_DOCTOR_IDENTITY;
   const settings = useMemo(() => ({ ...identity, ...preferences }), [identity, preferences]);
+  const createFormat = useCreateCustomFormat(dek, settings.licenseTier);
 
   /* ---------- boot: metadata + session (reload never logs you out) ---------- */
   useEffect(() => {
@@ -248,11 +256,25 @@ export const App: React.FC = () => {
 
   const handleCreateConsultation = async (patient: Patient, templateId: string) => {
     if (!dek) return;
+    // "Recientes" tracks the id the doctor actually picked, never the resolved one.
     rememberTemplateUse(templateId);
-    const template = getTemplateById(templateId);
+    const template = resolveTemplate(templateId, { formats: customFormats, extensions });
     const now = new Date().toISOString();
+    /*
+     * History-number prefixes, one per origin and never reused:
+     *  - OPT  Optometría
+     *  - MED  Medicina General and any other built-in fallback
+     *  - PRO  the legacy `custom_format_v1` id still stored on old histories
+     *  - FOR  a saved custom format, so it cannot be mistaken for a built-in
+     */
     const prefix =
-      templateId === 'optometry_master_v1' ? 'OPT' : templateId === 'custom_format_v1' ? 'PRO' : 'MED';
+      templateId === 'optometry_master_v1'
+        ? 'OPT'
+        : templateId === CUSTOM_FORMAT_TEMPLATE_ID
+          ? 'PRO'
+          : customFormats.some((format) => format.id === templateId)
+            ? 'FOR'
+            : 'MED';
     const sequence = consultations.filter((c) => c.patientId === patient.id).length + 1;
 
     const created = await createConsultation.mutateAsync({
@@ -301,14 +323,11 @@ export const App: React.FC = () => {
   }
 
   /*
-   * The consent door sits above the vault, not inside onboarding: an existing
-   * doctor (with a vault and a session) must also accept a current or updated
-   * document before the lock screen or the patient list appears.
+   * A brand-new doctor sees the landing first; the setup wizard asks for the
+   * key and then, as step 2, for accepting the documents. Existing doctors
+   * whose acceptance is missing or outdated still pass the consent door before
+   * the lock screen, so no vault opens under an unaccepted policy.
    */
-  if (!legalAccepted) {
-    return <LegalAcceptance onAccepted={handleLegalAccepted} />;
-  }
-
   if (!vaultMeta) {
     return (
       <>
@@ -319,6 +338,8 @@ export const App: React.FC = () => {
         />
         {phase === 'wizard' && (
           <OnboardingWizard
+            legalAccepted={legalAccepted}
+            onAcceptLegal={handleLegalAccepted}
             onCancel={async () => {
               const existing = await getVaultMeta();
               if (existing) {
@@ -337,6 +358,10 @@ export const App: React.FC = () => {
     );
   }
 
+  if (!legalAccepted) {
+    return <LegalAcceptance onAccepted={handleLegalAccepted} />;
+  }
+
   if (!dek) {
     return (
       <VaultLockScreen
@@ -351,7 +376,16 @@ export const App: React.FC = () => {
   const activeNav: NavKey = view.name === 'settings' ? 'settings' : 'patients';
 
   const renderContent = () => {
-    if (patientsQuery.isLoading || consultationsQuery.isLoading || identityQuery.isLoading) {
+    if (
+      patientsQuery.isLoading ||
+      consultationsQuery.isLoading ||
+      identityQuery.isLoading ||
+      // A history on a saved format must not paint its General Medicine
+      // fallback first: typing in that window would land under the wrong ids.
+      // The formats query serves `[]` as placeholder data, so `isPlaceholderData`
+      // is what flags the first paint, not `isLoading`.
+      (view.name === 'consultation' && (formatsQuery.isLoading || formatsQuery.isPlaceholderData))
+    ) {
       return <p className="text-sm text-ink-muted">{t('app.loading')}</p>;
     }
 
@@ -375,6 +409,7 @@ export const App: React.FC = () => {
               patientsQuery.refetch(),
               consultationsQuery.refetch(),
               extensionsQuery.refetch(),
+              formatsQuery.refetch(),
               identityQuery.refetch(),
               preferencesQuery.refetch(),
               countsQuery.refetch(),
@@ -408,7 +443,12 @@ export const App: React.FC = () => {
           settings={settings}
           watermarkBase64={identity.watermarkBase64}
           watermarkOpacity={preferences.watermarkOpacity}
-          extensions={extensions.filter((e) => e.templateId === consultation.templateId)}
+          extensions={extensions.filter(
+            (e) =>
+              (!e.consultationId && e.templateId === consultation.templateId) ||
+              e.consultationId === consultation.id
+          )}
+          formats={customFormats}
           onSaveConsultation={async (next: Consultation) => {
             try {
               await saveConsultation.mutateAsync(next);
@@ -419,6 +459,17 @@ export const App: React.FC = () => {
           }}
           onAddExtension={async (ext: CustomFieldExtension) => {
             await addExtension.mutateAsync(ext);
+          }}
+          onDeleteExtension={async (extensionId: string) => {
+            await deleteExtension.mutateAsync(extensionId);
+          }}
+          onSaveAsFormat={async (name: string) => {
+            await createFormat.mutateAsync({
+              name,
+              sourceTemplateId: consultation.templateId,
+              consultationId: consultation.id,
+            });
+            toast.success(t('settings.format.created'));
           }}
           onDeleteConsultation={async () => {
             await deleteConsultationMutation.mutateAsync(consultation.id);
@@ -452,7 +503,11 @@ export const App: React.FC = () => {
           patient={patient}
           consultations={consultations.filter((c) => c.patientId === patient.id)}
           drafts={drafts}
+          formats={customFormats}
+          extensions={extensions}
           onBack={() => setView({ name: 'patients' })}
+          onCreateFormat={() => setView({ name: 'settings', tab: 'format' })}
+          lockedFormatIds={getLockedFormatIds(customFormats, settings.licenseTier)}
           onCreateHistory={(templateId) => void handleCreateConsultation(patient, templateId)}
           onOpenConsultation={(consultation) =>
             setView({ name: 'consultation', patientId: patient.id, consultationId: consultation.id })
@@ -480,6 +535,7 @@ export const App: React.FC = () => {
         drafts={drafts}
         onCreatePatient={handleCreatePatient}
         onOpenPatient={(patient) => setView({ name: 'patient', patientId: patient.id })}
+        onOpenTips={() => setView({ name: 'settings', tab: 'tips' })}
         onDeletePatient={async (patient) => {
           await deletePatient.mutateAsync(patient.id);
           toast.success(t('toast.patientDeleted'));
@@ -497,8 +553,7 @@ export const App: React.FC = () => {
       banner={<BetaBanner onOpenPlans={() => setView({ name: 'settings', tab: 'plans' })} />}
     >
       <div className="space-y-4">
-        <DriveAutoBackup ready={preferencesQuery.isSuccess} />
-        <IosInstallGuard onOpenPlans={() => setView({ name: 'settings', tab: 'plans' })} />
+        <DriveAutoBackup ready={preferencesQuery.isSuccess} tier={settings.licenseTier} />
         {renderContent()}
       </div>
     </AppShell>

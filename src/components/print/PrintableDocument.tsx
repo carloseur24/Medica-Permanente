@@ -29,6 +29,8 @@ interface PrintableDocumentProps {
   consultation: Consultation;
   patient: Patient;
   template: TemplateSchema;
+  /** Built-in id whose i18n labels/placeholders a saved format inherits. */
+  labelTemplateId?: string;
   onUpdatePrintFormatting: (next: PrintFormatLayer) => void;
   /** Live watermark resolved by the caller; legacy records fall back to their frozen copy. */
   watermarkBase64?: string;
@@ -40,6 +42,7 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
   consultation,
   patient,
   template,
+  labelTemplateId = template.id,
   onUpdatePrintFormatting,
   watermarkBase64,
   watermarkOpacity,
@@ -50,7 +53,7 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
   const activeStyle = getBlockStyle(consultation.printFormatting, selectedBlock);
   const report = compileMedicalReport(consultation, patient, template, (_title, sectionId) => {
     const section = template.sections.find((item) => item.id === sectionId);
-    return section ? sectionTitle(t, template.id, section) : _title;
+    return section ? sectionTitle(t, labelTemplateId, section) : _title;
   });
   // The watermark is branding, not clinical data: always the current one.
   const opacity = watermarkOpacity ?? 0.09;
@@ -265,7 +268,7 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded border border-hairline p-3 text-xs sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-x-4 gap-y-1 rounded border border-hairline p-3 text-xs sm:grid-cols-3">
             <div>
               <span className="font-semibold">{t('print.patient')}</span> {patient.fullName || '—'}
             </div>
@@ -291,7 +294,8 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
               {report.rxFinal && Object.keys(report.rxFinal).length > 0 && (
                 <div className="avoid-break space-y-1">
                   <h2 className="text-xs font-bold uppercase tracking-wider">{t('print.rxTitle')}</h2>
-                  <table className="w-full border-collapse border border-hairline text-xs">
+                  <div className="overflow-x-auto">
+                  <table className="w-full min-w-max border-collapse border border-hairline text-xs">
                     <thead>
                       <tr className="bg-subtle">
                         <th className="border border-hairline px-2 py-1 text-left">{t('print.eye')}</th>
@@ -315,6 +319,7 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               )}
 
@@ -382,17 +387,17 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
                     }`}
                   >
                     <h2 className="border-b border-line pb-1 text-xs font-bold uppercase tracking-wide">
-                      {sectionTitle(t, template.id, section)}
+                      {sectionTitle(t, labelTemplateId, section)}
                     </h2>
 
                     {section.fields && (
-                      <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                         {section.fields.map((f) => {
                           const v = consultation.values?.[f.id];
                           if (!v || typeof v !== 'string') return null;
                           return (
                             <div key={f.id} className={f.colSpan === 2 ? 'col-span-2' : ''}>
-                              <span className="font-semibold">{fieldLabel(t, template.id, f)}: </span>
+                              <span className="font-semibold">{fieldLabel(t, labelTemplateId, f)}: </span>
                               {renderStyledText(section.id, v)}
                             </div>
                           );
@@ -456,7 +461,7 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
             </div>
           )}
 
-          <div className="avoid-break mt-8 grid grid-cols-3 gap-6 pt-8 text-center text-xs">
+          <div className="avoid-break mt-8 grid grid-cols-1 gap-6 pt-8 text-center text-xs sm:grid-cols-3">
             <div className="border-t border-[color:var(--print-ink)] pt-1.5">
               <p className="font-semibold">{consultation.doctorSnapshot.fullName || '\u00A0'}</p>
               <p className="text-xs text-ink-muted">{t('print.signatureDoctor')}</p>

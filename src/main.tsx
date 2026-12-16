@@ -8,9 +8,11 @@ import { AppLayout } from './components/layout/AppLayout';
 import { AutosaveProvider } from './lib/autosave';
 import { AppToaster } from './components/ui/AppToaster';
 import { initTheme } from './lib/theme';
+import { initInstallPrompt } from './lib/installPrompt';
 
-// Resolve the remembered theme (default: the device's own) before the first paint
+// Resolve the remembered theme (default: light) before the first paint
 initTheme();
+initInstallPrompt();
 
 // Request persistent storage so Android/Chrome avoids auto-evicting the encrypted clinical vault
 if (typeof navigator !== 'undefined' && navigator.storage?.persist) {

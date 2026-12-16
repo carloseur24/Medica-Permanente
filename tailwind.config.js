@@ -1,5 +1,12 @@
 /** @type {import('tailwindcss').Config} */
-const monoStack = ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'];
+const appFontStack = [
+  '"Poppins"',
+  'ui-sans-serif',
+  'system-ui',
+  '-apple-system',
+  '"Segoe UI"',
+  'sans-serif',
+];
 
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
@@ -8,9 +15,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: monoStack,
-        mono: monoStack,
-        serif: monoStack,
+        sans: appFontStack,
+        mono: appFontStack,
+        serif: appFontStack,
       },
       /*
        * Type scale (root = 16px unless the user has a larger browser default).

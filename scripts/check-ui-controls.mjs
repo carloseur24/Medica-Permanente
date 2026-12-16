@@ -13,9 +13,11 @@ const ROOT = process.cwd();
 const SRC = join(ROOT, 'src');
 const ALLOWED_DIR = join(SRC, 'components', 'ui');
 const RAW_CONTROL = /<(input|select|textarea)\b/g;
-/* Labels carry the information; placeholder text is banned app-wide. */
-const PLACEHOLDER_PROP = /placeholder=/g;
-const FORMCONTROLS = join(ALLOWED_DIR, 'FormControls.tsx');
+/*
+ * Placeholders are allowed only as format examples passed to TextField while
+ * its visible label stays shown; raw controls outside `components/ui` remain
+ * banned, and the i18n gate still requires every placeholder string to use t().
+ */
 const FOREIGN_ICONS =
   /from\s+['"](lucide-react|react-icons[^'"]*|@heroicons\/[^'"]*|@mui\/icons-material|@tabler\/icons[^'"]*|phosphor-react|bootstrap-icons|feather-icons|ionicons[^'"]*)['"]/g;
 
@@ -40,18 +42,6 @@ for (const file of walk(SRC)) {
       violations.push(`${relative(ROOT, file)}:${index + 1}  foreign icon library`);
     }
   });
-
-  /* Only the form primitives may use the attribute (an invisible space that
-     keeps the floating label centred while the field is empty). */
-  if (file !== FORMCONTROLS) {
-    lines.forEach((line, index) => {
-      if (line.trimStart().startsWith('*') || line.trimStart().startsWith('/*')) return;
-      PLACEHOLDER_PROP.lastIndex = 0;
-      if (PLACEHOLDER_PROP.test(line)) {
-        violations.push(`${relative(ROOT, file)}:${index + 1}  placeholder text (the label does that work)`);
-      }
-    });
-  }
 
   if (file.startsWith(ALLOWED_DIR)) continue;
   lines.forEach((line, index) => {
