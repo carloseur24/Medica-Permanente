@@ -64,6 +64,13 @@ export interface DialogProps {
   footer?: React.ReactNode;
   icon?: React.ReactNode;
   tone?: 'neutral' | 'danger';
+  /**
+   * `form` (default) is the full-height sheet on phones for forms and typed
+   * confirmations: header pinned at the top and body centered vertically.
+   * `info` is a compact card for short explanations/accept prompts, so it
+   * never eats the whole mobile screen.
+   */
+  variant?: 'form' | 'info';
 }
 
 export const Dialog: React.FC<DialogProps> = ({
@@ -75,7 +82,9 @@ export const Dialog: React.FC<DialogProps> = ({
   footer,
   icon,
   tone = 'neutral',
+  variant = 'form',
 }) => {
+  const isInfo = variant === 'info';
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -84,27 +93,50 @@ export const Dialog: React.FC<DialogProps> = ({
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const header = (
+    <DialogHeader
+      title={title}
+      titleId={titleId}
+      onClose={onClose}
+      closeLabel={closeLabel}
+      icon={icon}
+      tone={tone}
+    />
+  );
+  const body = <div className="space-y-2 text-base text-ink-soft">{children}</div>;
+  const actions = footer && (
+    <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{footer}</div>
+  );
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-[rgba(20,24,30,0.45)] p-0 sm:items-center sm:p-4"
+      onClick={(event) => {
+        if (isInfo && event.target === event.currentTarget) onClose();
+      }}
+      className={`fixed inset-0 z-[60] flex justify-center bg-[rgba(20,24,30,0.45)] ${
+        isInfo ? 'items-center p-4' : 'items-end p-0 sm:items-center sm:p-4'
+      }`}
     >
-      <div className="h-dvh w-full max-w-none overflow-y-auto border-0 bg-surface p-4 sm:h-auto sm:max-h-[92vh] sm:max-w-md sm:rounded-lg sm:border sm:border-hairline sm:p-5">
-        <DialogHeader
-          title={title}
-          titleId={titleId}
-          onClose={onClose}
-          closeLabel={closeLabel}
-          icon={icon}
-          tone={tone}
-        />
-
-        <div className="space-y-2 text-sm text-ink-soft">{children}</div>
-
-        {footer && <div className="mt-4 flex justify-end gap-2">{footer}</div>}
-      </div>
+      {isInfo ? (
+        <div className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-lg border border-hairline bg-surface p-4 shadow-overlay sm:p-5">
+          {header}
+          {body}
+          {actions}
+        </div>
+      ) : (
+        <div className="flex h-dvh w-full max-w-none flex-col overflow-hidden border-0 bg-surface p-4 sm:block sm:h-auto sm:max-h-[92vh] sm:max-w-md sm:overflow-y-auto sm:rounded-lg sm:border sm:border-hairline sm:p-5">
+          <div className="shrink-0">{header}</div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto sm:block sm:overflow-visible">
+            <div className="my-auto">
+              {body}
+              {actions}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
