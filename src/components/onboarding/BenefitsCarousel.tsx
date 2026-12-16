@@ -64,12 +64,12 @@ export const BenefitsCarousel: React.FC = () => {
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="mt-8 sm:mt-10"
+      className="-mx-4 mt-8 sm:mx-0 sm:mt-10"
     >
       <div
         aria-live="polite"
         data-tone={BENEFIT_TONES[current]}
-        className="mp-tone relative flex min-h-[7.5rem] items-start px-0 pt-4 pb-10 sm:min-h-[7rem] sm:rounded-md sm:p-4 sm:pb-10"
+        className="mp-tone relative flex min-h-[7.5rem] items-start px-4 pt-4 pb-10 sm:min-h-[7rem] sm:rounded-md sm:p-4 sm:pb-10"
       >
         <div key={current} className="benefit-slide flex min-w-0 flex-1 items-start gap-3">
           <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded bg-surface text-accent-ink">
@@ -79,7 +79,7 @@ export const BenefitsCarousel: React.FC = () => {
             <p className="text-xl font-bold leading-snug text-ink">
               {t(`landing.benefits.${current}.title`)}
             </p>
-            <p className="mt-1 text-sm leading-relaxed text-ink-soft">
+            <p className="mt-1 text-base leading-relaxed text-ink-soft">
               {current === 'free' ? (
                 <Trans
                   i18nKey="landing.benefits.free.body"
