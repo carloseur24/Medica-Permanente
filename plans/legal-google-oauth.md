@@ -43,7 +43,7 @@ the exact strings to paste into the Google form.
   (`mp.drive.v1`).
 - Drive layout: `medica_permanente/llave/…` (recovery key, **plaintext by
   design**) and `medica_permanente/respaldos/*.mpenc` (encrypted bundle).
-- **No analytics, no Sentry, no third-party fonts.** Self-hosted IBM Plex in
+- **No analytics, no Sentry, no third-party fonts.** Self-hosted Poppins in
   `public/fonts/`. `netlify.toml` CSP permits only `self` + Google endpoints.
   ~~The privacy policy can therefore state "zero third-party requests"
   truthfully.~~ **WRONG — corrected 2026-12-13 by Phase 2.** The CSP governs
