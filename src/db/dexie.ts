@@ -3,17 +3,20 @@ import type {
   Consultation,
   CryptoEnvelope,
   CustomFieldExtension,
+  CustomFormat,
   DoctorIdentity,
   DoctorPreferences,
   DoctorSettings,
   Patient,
 } from '../types';
 import { decryptJson, encryptJson, generateVaultId, type VaultMetaRecord } from '../crypto/vault';
+import { BUILTIN_TEMPLATES, CUSTOM_FORMAT_TEMPLATE_ID } from '../templates/extensions';
 
 export interface EncryptedRow {
   id: string;
   patientId?: string;
   templateId?: string;
+  consultationId?: string;
   updatedAt: string;
   payload: CryptoEnvelope;
 }
@@ -25,6 +28,7 @@ export class MedicaPermanenteDB extends Dexie {
   patients!: Table<EncryptedRow, string>;
   consultations!: Table<EncryptedRow, string>;
   customExtensions!: Table<EncryptedRow, string>;
+  customFormats!: Table<EncryptedRow, string>;
   drafts!: Table<EncryptedRow, string>;
 
   constructor(name = 'MedicaPermanenteDB') {
@@ -49,6 +53,31 @@ export class MedicaPermanenteDB extends Dexie {
       consultations: 'id, patientId, templateId, updatedAt',
       customExtensions: 'id, templateId, updatedAt',
       drafts: 'id, updatedAt',
+    });
+    // v3 adds the doctor-authored formats. Only `id` and `updatedAt` are
+    // indexed: the name, the base and the section lists all live inside the
+    // encrypted payload, so nothing personal leaks into a clear index.
+    this.version(3).stores({
+      vaultMeta: 'id',
+      doctorSettings: 'id, updatedAt',
+      preferences: 'id, updatedAt',
+      patients: 'id, updatedAt',
+      consultations: 'id, patientId, templateId, updatedAt',
+      customExtensions: 'id, templateId, updatedAt',
+      drafts: 'id, updatedAt',
+      customFormats: 'id, updatedAt',
+    });
+    // v4 lets an extension belong to one history (`consultationId`) instead of
+    // the whole template; format modules keep using `templateId` only.
+    this.version(4).stores({
+      vaultMeta: 'id',
+      doctorSettings: 'id, updatedAt',
+      preferences: 'id, updatedAt',
+      patients: 'id, updatedAt',
+      consultations: 'id, patientId, templateId, updatedAt',
+      customExtensions: 'id, templateId, consultationId, updatedAt',
+      drafts: 'id, updatedAt',
+      customFormats: 'id, updatedAt',
     });
   }
 }
@@ -261,6 +290,7 @@ export async function saveCustomExtension(
   await database.customExtensions.put({
     id: updated.id,
     templateId: updated.templateId,
+    consultationId: updated.consultationId,
     updatedAt: now,
     payload,
   });
@@ -275,21 +305,110 @@ export async function listCustomExtensions(
   const rows = templateId
     ? await database.customExtensions.where('templateId').equals(templateId).toArray()
     : await database.customExtensions.toArray();
-  return Promise.all(
+  const decoded = await Promise.all(
     rows.map((row) => decryptJson<CustomFieldExtension>(dek, row.payload))
   );
+  /*
+   * Rows written before v4 indexed `consultationId`, or restored from an older
+   * backup, only carry it inside the encrypted payload. Heal the clear index
+   * so deleting a history can cascade to its dynamic modules again.
+   */
+  await Promise.all(
+    rows.map((row, index) => {
+      const consultationId = decoded[index].consultationId;
+      if (!consultationId || row.consultationId === consultationId) return undefined;
+      return database.customExtensions.update(row.id, { consultationId });
+    })
+  );
+  return decoded;
 }
 
 export async function deleteCustomExtension(id: string, database = db): Promise<void> {
   await database.customExtensions.delete(id);
 }
 
-/** Removes one clinical history (consultation) permanently. */
+/**
+ * A format's name, base, hidden ids and order are all personal, so the whole
+ * record travels encrypted; only `id` and `updatedAt` are visible in the table.
+ */
+export async function saveCustomFormat(
+  dek: CryptoKey,
+  format: CustomFormat,
+  database = db
+): Promise<CustomFormat> {
+  /*
+   * `resolveTemplate` prefers a saved format over `getTemplateById`, so an id
+   * that shadows a built-in (or the legacy id) would silently change every
+   * history that uses it, and deleting the format would take those rows with it.
+   * Nothing in the app generates such ids; this guards restored bundles.
+   */
+  const builtinIds = new Set(BUILTIN_TEMPLATES.map((template) => template.id));
+  if (builtinIds.has(format.id) || format.id === CUSTOM_FORMAT_TEMPLATE_ID) {
+    throw new Error('CUSTOM_FORMAT_ID_RESERVED');
+  }
+  if (!builtinIds.has(format.baseTemplateId)) {
+    throw new Error('CUSTOM_FORMAT_BASE_INVALID');
+  }
+  const now = new Date().toISOString();
+  const updated: CustomFormat = {
+    ...format,
+    createdAt: format.createdAt || now,
+    updatedAt: now,
+  };
+  const payload = await encryptJson(dek, updated);
+  await database.customFormats.put({
+    id: updated.id,
+    updatedAt: updated.updatedAt,
+    payload,
+  });
+  return updated;
+}
+
+export async function listCustomFormats(
+  dek: CryptoKey,
+  database = db
+): Promise<CustomFormat[]> {
+  const rows = await database.customFormats.orderBy('updatedAt').reverse().toArray();
+  const formats: CustomFormat[] = [];
+  for (const row of rows) {
+    try {
+      formats.push(await decryptJson<CustomFormat>(dek, row.payload));
+    } catch {
+      // A format from another vault cannot be read; skip it, keep the rest.
+    }
+  }
+  return formats;
+}
+
+/**
+ * Removes a format together with the modules it added: those rows only exist
+ * because of this format, so leaving them behind would keep orphan sections
+ * alive in every future history.
+ */
+export async function deleteCustomFormat(id: string, database = db): Promise<void> {
+  await database.transaction(
+    'rw',
+    [database.customFormats, database.customExtensions],
+    async () => {
+      await database.customExtensions.where('templateId').equals(id).delete();
+      await database.customFormats.delete(id);
+    }
+  );
+}
+
+/** Removes one clinical history and the dynamic modules that live in it. */
 export async function deleteConsultation(
   consultationId: string,
   database = db
 ): Promise<void> {
-  await database.consultations.delete(consultationId);
+  await database.transaction(
+    'rw',
+    [database.consultations, database.customExtensions],
+    async () => {
+      await database.customExtensions.where('consultationId').equals(consultationId).delete();
+      await database.consultations.delete(consultationId);
+    }
+  );
 }
 
 /**
@@ -329,12 +448,22 @@ export async function deleteDraft(id: string, database = db): Promise<void> {
   await database.drafts.delete(id);
 }
 
-/** Removes a patient together with every history that belongs to them. */
+/** Removes a patient together with every history and module that belongs to them. */
 export async function deletePatientData(patientId: string, database = db): Promise<void> {
   await database.transaction(
     'rw',
-    [database.patients, database.consultations, database.drafts],
+    [database.patients, database.consultations, database.customExtensions, database.drafts],
     async () => {
+      const consultationIds = await database.consultations
+        .where('patientId')
+        .equals(patientId)
+        .primaryKeys();
+      if (consultationIds.length > 0) {
+        await database.customExtensions
+          .where('consultationId')
+          .anyOf(consultationIds)
+          .delete();
+      }
       await database.consultations.where('patientId').equals(patientId).delete();
       await database.patients.delete(patientId);
       await database.drafts.delete(`patient:${patientId}`);
@@ -352,6 +481,8 @@ export interface PortableBackupBundle {
   patients: EncryptedRow[];
   consultations: EncryptedRow[];
   customExtensions: EncryptedRow[];
+  /** Added in the format builder; older bundles simply omit it. */
+  customFormats: EncryptedRow[];
 }
 
 export async function exportEncryptedBackup(database = db): Promise<string> {
@@ -367,6 +498,7 @@ export async function exportEncryptedBackup(database = db): Promise<string> {
     patients: await database.patients.toArray(),
     consultations: await database.consultations.toArray(),
     customExtensions: await database.customExtensions.toArray(),
+    customFormats: await database.customFormats.toArray(),
   };
   return JSON.stringify(bundle);
 }
@@ -407,6 +539,7 @@ export async function importEncryptedBackup(
       database.patients,
       database.consultations,
       database.customExtensions,
+      database.customFormats,
     ],
     async () => {
       if (Array.isArray(bundle.doctorSettings) && bundle.doctorSettings.length > 0) {
@@ -423,6 +556,9 @@ export async function importEncryptedBackup(
       }
       if (Array.isArray(bundle.customExtensions) && bundle.customExtensions.length > 0) {
         await database.customExtensions.bulkPut(bundle.customExtensions);
+      }
+      if (Array.isArray(bundle.customFormats) && bundle.customFormats.length > 0) {
+        await database.customFormats.bulkPut(bundle.customFormats);
       }
     }
   );
@@ -476,6 +612,7 @@ export async function restoreEncryptedBackup(
       database.patients,
       database.consultations,
       database.customExtensions,
+      database.customFormats,
       database.drafts,
     ],
     async () => {
@@ -486,6 +623,7 @@ export async function restoreEncryptedBackup(
         database.patients.clear(),
         database.consultations.clear(),
         database.customExtensions.clear(),
+        database.customFormats.clear(),
         database.drafts.clear(),
       ]);
       await database.vaultMeta.put(restoredMeta);
@@ -503,6 +641,9 @@ export async function restoreEncryptedBackup(
       }
       if (Array.isArray(bundle.customExtensions) && bundle.customExtensions.length > 0) {
         await database.customExtensions.bulkPut(bundle.customExtensions);
+      }
+      if (Array.isArray(bundle.customFormats) && bundle.customFormats.length > 0) {
+        await database.customFormats.bulkPut(bundle.customFormats);
       }
     }
   );
