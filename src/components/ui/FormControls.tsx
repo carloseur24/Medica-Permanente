@@ -19,6 +19,11 @@ export interface TextFieldProps {
   label?: string;
   hint?: string;
   error?: string;
+  /**
+   * Example/format hint only. Never replaces `label`: the visible label stays
+   * rendered above (floating) so the field keeps its context while typing.
+   */
+  placeholder?: string;
   value: string;
   onChange: (value: string) => void;
   type?: 'text' | 'password' | 'number' | 'date' | 'search' | 'tel' | 'email';
@@ -53,6 +58,7 @@ export const TextField: React.FC<TextFieldProps> = ({
   label,
   hint,
   error,
+  placeholder,
   value,
   onChange,
   type = 'text',
@@ -146,11 +152,11 @@ export const TextField: React.FC<TextFieldProps> = ({
     <textarea
       {...controlProps}
       rows={rows}
-      placeholder=" "
+      placeholder={placeholder ?? ' '}
       data-multiline={isCell ? undefined : 'true'}
     />
   ) : (
-    <input {...controlProps} type={type} inputMode={inputMode} placeholder=" " />
+    <input {...controlProps} type={type} inputMode={inputMode} placeholder={placeholder ?? ' '} />
   );
 
   const footnote = (
