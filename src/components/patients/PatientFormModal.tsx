@@ -182,16 +182,18 @@ export const PatientFormModal: React.FC<PatientFormModalProps> = ({
           id="pf-name"
           maxLength={FIELD_LIMITS.short}
           label={t('patientForm.name')}
+          placeholder={t('patientForm.namePlaceholder')}
           required
           value={values.fullName}
           onChange={(value) => update('fullName', value)}
         />
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <TextField
             id="pf-cedula"
             maxLength={FIELD_LIMITS.short}
             label={t('patientForm.cedula')}
+            placeholder={t('patientForm.cedulaPlaceholder')}
             value={values.cedula}
             onChange={(value) => update('cedula', value)}
           />
@@ -199,13 +201,14 @@ export const PatientFormModal: React.FC<PatientFormModalProps> = ({
             id="pf-age"
             maxLength={FIELD_LIMITS.short}
             label={t('patientForm.age')}
+            placeholder={t('patientForm.agePlaceholder')}
             value={values.age}
             onChange={(value) => update('age', value)}
             inputMode="numeric"
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <SelectField
             id="pf-sex"
             label={t('patientForm.sex')}
@@ -222,6 +225,7 @@ export const PatientFormModal: React.FC<PatientFormModalProps> = ({
             id="pf-phone"
             maxLength={FIELD_LIMITS.short}
             label={t('patientForm.phone')}
+            placeholder={t('patientForm.phonePlaceholder')}
             value={values.phone}
             onChange={(value) => update('phone', value)}
             type="tel"
@@ -234,6 +238,7 @@ export const PatientFormModal: React.FC<PatientFormModalProps> = ({
             id="pf-occupation"
             maxLength={FIELD_LIMITS.short}
             label={t('patientForm.occupation')}
+            placeholder={t('patientForm.occupationPlaceholder')}
             value={values.occupation}
             onChange={(value) => update('occupation', value)}
           />
@@ -241,6 +246,7 @@ export const PatientFormModal: React.FC<PatientFormModalProps> = ({
             id="pf-address"
             maxLength={FIELD_LIMITS.short}
             label={t('patientForm.address')}
+            placeholder={t('patientForm.addressPlaceholder')}
             value={values.address}
             onChange={(value) => update('address', value)}
           />
