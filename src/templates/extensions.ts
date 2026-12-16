@@ -1,5 +1,6 @@
 import type {
   CustomFieldExtension,
+  CustomFormat,
   LicenseTier,
   TemplateSchema,
   TemplateSection,
@@ -13,12 +14,18 @@ export const BUILTIN_TEMPLATES: TemplateSchema[] = [
   GENERAL_MEDICINE_TEMPLATE,
 ];
 
-/** A professional's own format always starts from the General Medicine base. */
+/** A professional's own format has a real record now; this id is legacy only. */
 export const CUSTOM_FORMAT_TEMPLATE_ID = 'custom_format_v1';
 
 /** Free plans may build on the General Medicine base + the extension allowance. */
 export const FREE_FORMAT_BASE_SECTIONS = GENERAL_MEDICINE_TEMPLATE.sections.length;
 
+/**
+ * Legacy shim, kept only so histories already storing `custom_format_v1` keep
+ * opening. New formats are `CustomFormat` records composed by
+ * `composeCustomTemplate` in `./customFormats`; nothing creates this clone.
+ * @deprecated Use `resolveTemplate` from `./customFormats`.
+ */
 export function buildCustomFormatTemplate(): TemplateSchema {
   return {
     ...GENERAL_MEDICINE_TEMPLATE,
@@ -38,7 +45,13 @@ export interface TemplateChoice {
   requiresPro?: boolean;
 }
 
-export function listTemplateChoices(): TemplateChoice[] {
+/**
+ * Lists what "Nueva historia" can offer: the built-in templates plus every
+ * saved format, which carries its own name and inherits its base's specialty.
+ * The "create your own format" action is navigation, not a template, so it
+ * lives in the menu and is not emitted here.
+ */
+export function listTemplateChoices(formats: CustomFormat[] = []): TemplateChoice[] {
   return [
     ...BUILTIN_TEMPLATES.map((t) => ({
       id: t.id,
@@ -46,12 +59,15 @@ export function listTemplateChoices(): TemplateChoice[] {
       specialty: t.specialty,
       hint: t.description,
     })),
-    {
-      id: CUSTOM_FORMAT_TEMPLATE_ID,
-      label: 'Crear mi formato propio',
-      specialty: 'Formato propio',
-      hint: `Parte de las ${FREE_FORMAT_BASE_SECTIONS} secciones de Medicina General y agrega las tuyas.`,
-    },
+    ...formats.map((format) => {
+      const base = getTemplateById(format.baseTemplateId);
+      return {
+        id: format.id,
+        label: format.name,
+        specialty: base.specialty,
+        hint: base.description,
+      };
+    }),
   ];
 }
 
@@ -116,9 +132,14 @@ export function extensionToSection(ext: CustomFieldExtension): TemplateSection {
 
 export function mergeTemplateWithExtensions(
   base: TemplateSchema,
-  extensions: CustomFieldExtension[]
+  extensions: CustomFieldExtension[],
+  consultationId?: string
 ): TemplateSchema {
-  const matching = extensions.filter((e) => e.templateId === base.id);
+  const matching = extensions.filter(
+    (e) =>
+      (!e.consultationId && e.templateId === base.id) ||
+      (consultationId !== undefined && e.consultationId === consultationId)
+  );
   if (matching.length === 0) return base;
 
   const customSections = matching.map(extensionToSection);
