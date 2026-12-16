@@ -183,17 +183,17 @@ export const CanvasOverlay: React.FC<CanvasOverlayProps> = ({
         </div>
       )}
 
-      <div className="relative overflow-hidden rounded border border-hairline bg-white">
+      <div className="relative aspect-[560/220] w-full overflow-hidden rounded border border-hairline bg-white">
         {customImageBase64 ? (
           <img
             src={customImageBase64}
             alt={t('editor.canvasImageAlt')}
-            className="pointer-events-none block h-[220px] w-full object-contain select-none"
+            className="pointer-events-none absolute inset-0 block h-full w-full object-contain select-none"
           />
         ) : (
           <svg
             viewBox={`0 0 ${W} ${H}`}
-            className="pointer-events-none block h-[220px] w-full select-none"
+            className="pointer-events-none absolute inset-0 block h-full w-full select-none"
           >
             {preset === 'eyes_od_oi' && (
               <g stroke="#d9e4e8" strokeWidth="1.5" fill="none">
