@@ -8,9 +8,9 @@ import { LEGAL_DOCUMENTS } from '../../legal/legalDocuments';
  * The chrome every page inherits.
  *
  * One fixed header (brand in the top-left corner, page controls on the right)
- * and one fixed footer (copyright + the two public documents). Pages render
- * their own content and never draw the mark, the bar or the footer themselves —
- * `page-shell` already reserves the space they take.
+ * and one footer that scrolls at the end of every page (copyright + the two
+ * public documents). Keeping the footer in normal flow stops it from covering
+ * the bottom of a phone screen; pages never draw the mark, bar or footer.
  *
  * Page controls reach the bar through `LayoutActions`, a portal: a page drops
  * `<LayoutActions>…</LayoutActions>` in its tree and the nodes land in the
@@ -39,10 +39,10 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           </div>
         </header>
 
-        <main className="page-shell flex-1">{children}</main>
+        <main className="page-shell">{children}</main>
 
-        <footer className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-hairline bg-surface">
-          <div className="flex h-9 w-full items-center justify-between gap-3 px-4 text-xs text-ink-muted sm:px-6">
+        <footer className="no-print border-t border-hairline bg-surface">
+          <div className="flex min-h-10 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 text-xs text-ink-muted sm:px-6">
             <span className="truncate">{t('legal.footer.copyright', { year })}</span>
             <nav aria-label={t('legal.links.navLabel')} className="flex shrink-0 items-center gap-4">
               <a
