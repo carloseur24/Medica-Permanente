@@ -1,4 +1,4 @@
-const CACHE_NAME = 'medica-permanente-v4';
+const CACHE_NAME = 'medica-permanente-v5';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -11,14 +11,14 @@ const APP_SHELL = [
   '/brand/mp-isotipo-color.svg',
   '/brand/mp-isologo-horizontal-color.svg',
   '/brand/mp-isologo-stacked-color.svg',
-  '/fonts/ibm-plex-mono-400-latin.woff2',
-  '/fonts/ibm-plex-mono-400-latin-ext.woff2',
-  '/fonts/ibm-plex-mono-500-latin.woff2',
-  '/fonts/ibm-plex-mono-500-latin-ext.woff2',
-  '/fonts/ibm-plex-mono-600-latin.woff2',
-  '/fonts/ibm-plex-mono-600-latin-ext.woff2',
-  '/fonts/ibm-plex-mono-700-latin.woff2',
-  '/fonts/ibm-plex-mono-700-latin-ext.woff2',
+  '/fonts/poppins-400-latin.woff2',
+  '/fonts/poppins-400-latin-ext.woff2',
+  '/fonts/poppins-500-latin.woff2',
+  '/fonts/poppins-500-latin-ext.woff2',
+  '/fonts/poppins-600-latin.woff2',
+  '/fonts/poppins-600-latin-ext.woff2',
+  '/fonts/poppins-700-latin.woff2',
+  '/fonts/poppins-700-latin-ext.woff2',
 ];
 
 self.addEventListener('install', (event) => {
