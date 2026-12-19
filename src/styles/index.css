@@ -330,7 +330,7 @@
   /* Single source of truth for the primary action */
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded border px-4 text-sm font-semibold transition;
-    min-height: 2.5rem;
+    min-height: 2.75rem;
   }
   /* On phones standard actions own the width; compact exceptions opt out. */
   @media (max-width: 639.98px) {

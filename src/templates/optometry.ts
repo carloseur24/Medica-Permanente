@@ -17,8 +17,11 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
         { id: 'medicamentos', label: 'Medicamentos actuales', type: 'text' },
         { id: 'alergias', label: 'Alergias', type: 'text' },
         { id: 'antecedente_familiar', label: 'Antecedentes familiares (APF)', type: 'text' },
+        { id: 'antecedentes_personales', label: 'Antecedentes personales / APV', type: 'textarea', colSpan: 2 },
         { id: 'gotas_oftalmicas', label: 'Gotas oftálmicas / lubricantes', type: 'text' },
-        { id: 'habitos_pantallas', label: 'Hábitos visuales (PC / TLF / TV / Fuma)', type: 'text' },
+        { id: 'habitos_pantallas', label: 'Hábitos visuales (PC / TLF / TV / Fuma / L.C.)', type: 'text' },
+        { id: 'habitos', label: 'Otros hábitos (sueño, cafeína, alcohol, ejercicio)', type: 'text' },
+        { id: 'vacunas', label: 'Vacunas (COVID / influenza / otras)', type: 'text' },
       ],
     },
     {
@@ -29,6 +32,7 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
       fields: [
         { id: 'fecha_ultimo_rx', label: 'Último RX / Revisión', type: 'text' },
         { id: 'operaciones_oculares', label: 'Operaciones o traumas oculares', type: 'text' },
+        { id: 'sintomas_oculares', label: 'Síntomas y observaciones oculares', type: 'textarea', colSpan: 2 },
         { id: 'dp_dnp', label: 'DP / DNP (OD - OI)', type: 'text' },
         { id: 'ojo_dominante', label: 'Ojo dominante', type: 'select', options: ['O.D (Derecho)', 'O.I (Izquierdo)', 'Alternante'] },
       ],
@@ -44,6 +48,7 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
         rowHeader: 'Ojo',
         rows: ['O.D', 'O.I'],
         columns: ['ESF', 'CIL', 'EJE', 'ADD', 'AV LEJOS', 'AV CERCA', 'AV S/C LEJOS', 'P.H.', 'AV S/C CERCA'],
+        mobileLayout: 'segmented-pair',
       },
     },
     {
@@ -55,6 +60,7 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
         rowHeader: 'Ojo',
         rows: ['O.D', 'O.I'],
         columns: ['ESF', 'CIL', 'EJE', 'K1', 'K2'],
+        mobileLayout: 'segmented-pair',
       },
     },
     {
@@ -74,7 +80,10 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
         { id: 'hirschberg', label: 'Reflejo de Hirschberg', type: 'text' },
         { id: 'ishihara', label: 'Test de Ishihara (Color)', type: 'text' },
         { id: 'ducciones_versiones', label: 'Ducciones y Versiones', type: 'text' },
+        { id: 'forias', label: 'Forias (Vertical / Horizontal)', type: 'text' },
+        { id: 'motilidad_ocular', label: 'Motilidad Ocular', type: 'text' },
         { id: 'reloj_astigmatismo', label: 'Reloj de Astigmatismo / Duocromo', type: 'text' },
+        { id: 'varilla_maddox', label: 'Varilla de Maddox', type: 'text' },
       ],
     },
     {
@@ -99,6 +108,7 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
         rowHeader: 'Ojo',
         rows: ['O.D', 'O.I'],
         columns: ['ESF', 'CIL', 'EJE', 'ADD', 'CERCA', 'AV LEJOS', 'AV CERCA'],
+        mobileLayout: 'segmented-pair',
       },
     },
     {
@@ -106,10 +116,15 @@ export const OPTOMETRY_MASTER_TEMPLATE: TemplateSchema = {
       title: 'Contactología y Prueba de Lentes de Contacto',
       kind: 'matrix_table',
       allowComments: true,
+      fields: [
+        { id: 'prueba_lc_od', label: 'Prueba de lentes de contacto O.D', type: 'text' },
+        { id: 'prueba_lc_oi', label: 'Prueba de lentes de contacto O.I', type: 'text' },
+      ],
       matrix: {
         rowHeader: 'Ojo',
         rows: ['O.D', 'O.I'],
         columns: ['K1', 'K2', 'DHIV', 'SAGITA', 'C.B.', 'DIAM', 'PWR', 'ORx', 'Rx Final', 'LENTE'],
+        mobileLayout: 'segmented-pair',
       },
     },
     {

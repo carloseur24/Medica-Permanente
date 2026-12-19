@@ -39,6 +39,8 @@ import { FIELD_LIMITS, MAX_RECORD_BYTES, recordBytes } from '../../lib/limits';
 import { CanvasOverlay } from './CanvasOverlay';
 import { PrintableDocument } from '../print/PrintableDocument';
 import { AddModuleDialog, type AddModuleDraft } from '../templates/AddModuleDialog';
+import { ClinicalMatrix } from './ClinicalMatrix';
+import { ScanPaperDialog } from './ScanPaperDialog';
 
 interface ConsultationWorkspaceProps {
   consultation: Consultation;
@@ -81,6 +83,7 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [showExtModal, setShowExtModal] = useState(false);
+  const [showScanModal, setShowScanModal] = useState(false);
   const [showDoctorEdit, setShowDoctorEdit] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saveFormatOpen, setSaveFormatOpen] = useState(false);
@@ -119,8 +122,17 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
    */
   const labelTemplateId = savedFormat ? savedFormat.baseTemplateId : activeTemplate.id;
   const dynamicExtensions = extensions.filter((ext) => ext.consultationId === draft.id);
+  /*
+   * The free allowance is per history/format: a saved format's own permanent
+   * modules already consume slots, so only the remainder may be added as
+   * temporary sections in this history.
+   */
+  const formatModules = savedFormat
+    ? extensions.filter((ext) => !ext.consultationId && ext.templateId === savedFormat.id)
+    : [];
+  const extensionCountInUse = formatModules.length + dynamicExtensions.length;
   const templateLabel = savedFormat ? savedFormat.name : templateSpecialty(t, baseTemplate);
-  const remaining = getRemainingFreeExtensions(dynamicExtensions.length, settings.licenseTier);
+  const remaining = getRemainingFreeExtensions(extensionCountInUse, settings.licenseTier);
   const canSaveFormat = canCreateFormat({
     existingCount: formats.length,
     tier: settings.licenseTier,
@@ -213,6 +225,38 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
     toast.success(t('toast.sectionAdded'));
   };
 
+  const handleScanApplyText = (sectionId: string, text: string) => {
+    const previous = draft.sectionComments[sectionId]?.trim();
+    const next = previous ? `${previous}\n${text}` : text;
+    scheduleSave({
+      ...draft,
+      sectionComments: { ...draft.sectionComments, [sectionId]: next },
+    });
+  };
+
+  const handleScanApplyFields = (values: Record<string, string>) => {
+    scheduleSave({ ...draft, values: { ...draft.values, ...values } });
+  };
+
+  const handleScanAttachImage = async (imageBase64: string) => {
+    if (
+      recordBytes({ ...draft, pendingImage: imageBase64 }) > MAX_RECORD_BYTES
+    ) {
+      throw new Error('RECORD_TOO_HEAVY');
+    }
+    const uuid = globalThis.crypto?.randomUUID?.();
+    await onAddExtension({
+      id: `ext_${uuid ?? Date.now()}`,
+      templateId: '',
+      consultationId: draft.id,
+      title: t('editor.scanSectionTitle'),
+      kind: 'custom_image_canvas',
+      customImageBase64: imageBase64,
+      createdAt: new Date().toISOString(),
+    });
+    toast.success(t('editor.scanAttached'));
+  };
+
   const handleConfirmSectionDelete = async () => {
     if (!pendingSectionDelete) return;
     const target = pendingSectionDelete;
@@ -297,6 +341,13 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
             <FileText className="h-3.5 w-3.5" /> {t('editor.report')}
           </button>
         </div>
+        <button
+          type="button"
+          onClick={() => setShowScanModal(true)}
+          className="btn btn-secondary w-full text-sm sm:ml-auto sm:w-auto"
+        >
+          <FileText className="h-4 w-4" /> {t('editor.scanButton')}
+        </button>
       </div>
 
       {viewMode !== 'data' ? (
@@ -445,51 +496,11 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
                 )}
 
                 {section.matrix && (
-                  <div className="overflow-x-auto overscroll-x-contain rounded border border-hairline">
-                    <table className="w-full min-w-max border-collapse text-sm">
-                      <thead>
-                        <tr className="bg-subtle">
-                          <th className="sticky left-0 z-10 border-b border-r border-hairline bg-subtle px-2 py-1.5 text-left font-semibold text-ink-soft">
-                            {section.matrix.rowHeader ?? t('editor.rowLabel')}
-                          </th>
-                          {section.matrix.columns.map((col) => (
-                            <th
-                              key={col}
-                              className="border-b border-r border-hairline px-2 py-1.5 text-center font-semibold text-ink-soft last:border-r-0"
-                            >
-                              {col}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {section.matrix.rows.map((row) => {
-                          const matrixVals =
-                            (draft.values[section.id] as Record<string, string>) ?? {};
-                          return (
-                            <tr key={row} className="border-b border-line last:border-b-0">
-                              <td className="sticky left-0 z-10 border-r border-hairline bg-subtle px-2 py-1.5 font-semibold text-ink">
-                                {row}
-                              </td>
-                              {section.matrix!.columns.map((col) => {
-                                const cellKey = `${row}__${col}`;
-                                return (
-                                  <td key={col} className="border-r border-line p-0.5 last:border-r-0">
-                                    <TextField
-                                      variant="cell"
-                                      value={matrixVals[cellKey] ?? ''}
-                                      onChange={(next) => updateMatrixValue(section.id, cellKey, next)}
-                                      aria-label={`${row} ${col}`}
-                                    />
-                                  </td>
-                                );
-                              })}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                  <ClinicalMatrix
+                    section={section}
+                    values={(draft.values[section.id] as Record<string, string>) ?? {}}
+                    onChange={(cellKey, next) => updateMatrixValue(section.id, cellKey, next)}
+                  />
                 )}
 
                 {(section.allowCanvas || section.kind === 'custom_image_canvas') && (
@@ -659,11 +670,21 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
         />
       )}
 
+      <ScanPaperDialog
+        open={showScanModal}
+        onClose={() => setShowScanModal(false)}
+        template={activeTemplate}
+        labelTemplateId={labelTemplateId}
+        onApplyText={handleScanApplyText}
+        onApplyFields={handleScanApplyFields}
+        onAttachImage={handleScanAttachImage}
+      />
+
       <AddModuleDialog
         open={showExtModal}
         onClose={() => setShowExtModal(false)}
         onSubmit={handleCreateExtension}
-        existingCount={dynamicExtensions.length}
+        existingCount={extensionCountInUse}
         licenseTier={settings.licenseTier}
       />
     </div>

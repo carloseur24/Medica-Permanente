@@ -161,11 +161,18 @@ export interface FieldDef {
   placeholder?: string;
 }
 
+export type MobileMatrixLayout = 'segmented-pair' | 'card-sheet' | 'sticky-compare';
+
 export interface MatrixTableConfig {
   rows: string[]; // e.g. ['O.D', 'O.I'] or any two comparable items
   columns: string[]; // e.g. ['ESF', 'CIL', 'EJE', 'ADD', ...]
   /** Label of the first (row-name) column. Falls back to a generic "Concepto". */
   rowHeader?: string;
+  /**
+   * Mobile (<768px) presentation. Desktop and print always use the classic
+   * table; the default derives one from the table shape when omitted.
+   */
+  mobileLayout?: MobileMatrixLayout;
 }
 
 export type TemplateSectionKind =

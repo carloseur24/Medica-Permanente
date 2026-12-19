@@ -277,17 +277,36 @@ describe('Phase 7 Verification — Crypto, Offline DB, Templates, Print Layer & 
       expect(combinedCustody).not.toContain(term);
     }
 
-    const merged = mergeTemplateWithExtensions(OPTOMETRY_MASTER_TEMPLATE, [
+    const merged = mergeTemplateWithExtensions(
+      OPTOMETRY_MASTER_TEMPLATE,
+      [
+        {
+          id: 'img1',
+          templateId: OPTOMETRY_MASTER_TEMPLATE.id,
+          consultationId: 'cons_1',
+          title: 'Mapa Corneal',
+          kind: 'custom_image_canvas',
+          customImageBase64: 'data:image/png;base64,abc',
+          createdAt: '2026-12-08',
+        },
+      ],
+      'cons_1'
+    );
+    expect(merged.sections.some((s) => s.kind === 'custom_image_canvas')).toBe(true);
+
+    // A dynamic section never leaks into a different history.
+    const other = mergeTemplateWithExtensions(OPTOMETRY_MASTER_TEMPLATE, [
       {
         id: 'img1',
         templateId: OPTOMETRY_MASTER_TEMPLATE.id,
+        consultationId: 'cons_1',
         title: 'Mapa Corneal',
         kind: 'custom_image_canvas',
         customImageBase64: 'data:image/png;base64,abc',
         createdAt: '2026-12-08',
       },
-    ]);
-    expect(merged.sections.some((s) => s.kind === 'custom_image_canvas')).toBe(true);
+    ], 'cons_2');
+    expect(other.sections.some((s) => s.kind === 'custom_image_canvas')).toBe(false);
   });
 
   it('iOS Safari non-standalone guard triggers only on iPhone/iPad browser tabs and uses zero technical jargon', () => {

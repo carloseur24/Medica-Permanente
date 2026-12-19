@@ -646,6 +646,8 @@ export interface FileFieldProps {
   maxBytes?: number;
   /** `dropzone` is the full-width dashed target used for images (logo). */
   variant?: 'button' | 'dropzone';
+  /** Hints phones to open the rear camera directly (scanned paper pages). */
+  capture?: 'environment' | 'user';
 }
 
 export const FileField: React.FC<FileFieldProps> = ({
@@ -656,6 +658,7 @@ export const FileField: React.FC<FileFieldProps> = ({
   hint,
   maxBytes = MAX_IMAGE_BYTES,
   variant = 'button',
+  capture,
 }) => {
   const inputId = useId();
   const { t } = useTranslation();
@@ -676,6 +679,7 @@ export const FileField: React.FC<FileFieldProps> = ({
         id={inputId}
         type="file"
         accept={accept}
+        capture={capture}
         className="sr-only"
         onChange={(e) => {
           const picked = e.target.files?.[0] ?? null;
