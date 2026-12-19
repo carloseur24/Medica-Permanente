@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -98,6 +98,38 @@ export const App: React.FC = () => {
   const [dek, setDek] = useState<CryptoKey | null>(null);
   const [phase, setPhase] = useState<'landing' | 'wizard'>('landing');
   const [view, setView] = useState<View>({ name: 'patients' });
+  const viewRef = useRef(view);
+  /** Every in-app navigation pushes a history entry so phone back gestures navigate the app. */
+  const goTo = useCallback((next: View) => {
+    viewRef.current = next;
+    setView(next);
+    try {
+      window.history.pushState({ mpView: next }, '');
+    } catch {
+      // History unavailable (file:// or restricted webview): state navigation still works.
+    }
+  }, []);
+
+  /* Browser / phone back gesture walks the app history instead of closing the web app. */
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!window.history.state?.mpView) {
+      try {
+        window.history.replaceState({ mpView: viewRef.current }, '');
+      } catch {
+        // Ignore: no History API access.
+      }
+    }
+    const onPopState = (event: PopStateEvent) => {
+      const next = (event.state as { mpView?: View } | null)?.mpView;
+      const resolved: View =
+        next && typeof next === 'object' && 'name' in next ? next : { name: 'patients' };
+      viewRef.current = resolved;
+      setView(resolved);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [online, setOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -191,7 +223,7 @@ export const App: React.FC = () => {
     return startInactivityWatch(() => {
       clearSession();
       setDek(null);
-      setView({ name: 'patients' });
+      goTo({ name: 'patients' });
       // The query cache holds the decrypted arrays; dropping it is what makes
       // the lock actually forget patient data instead of only hiding it.
       queryClient.clear();
@@ -201,7 +233,7 @@ export const App: React.FC = () => {
   const lockNow = useCallback(() => {
     clearSession();
     setDek(null);
-    setView({ name: 'patients' });
+    goTo({ name: 'patients' });
     // Same reason as the inactivity path: no decrypted rows may outlive the lock.
     queryClient.clear();
   }, [queryClient]);
@@ -222,7 +254,7 @@ export const App: React.FC = () => {
     markOnboardingComplete();
     setVaultMeta(meta);
     setDek(key);
-    setView({ name: 'patients' });
+    goTo({ name: 'patients' });
     await persistSession(key);
     await ensureFirstRunPatient(key);
   };
@@ -230,8 +262,8 @@ export const App: React.FC = () => {
   const consultationCounts = countsQuery.data ?? {};
 
   const navigate = (key: NavKey) => {
-    if (key === 'patients') setView({ name: 'patients' });
-    else setView({ name: 'settings', tab: 'professional' });
+    if (key === 'patients') goTo({ name: 'patients' });
+    else goTo({ name: 'settings', tab: 'professional' });
   };
 
   const handleCreatePatient = async (values: PatientFormValues) => {
@@ -244,7 +276,7 @@ export const App: React.FC = () => {
       updatedAt: now,
     });
     toast.success(t('toast.patientCreated'));
-    setView({ name: 'patient', patientId: created.id });
+    goTo({ name: 'patient', patientId: created.id });
   };
 
   const handleUpdatePatient = async (patientId: string, values: PatientFormValues) => {
@@ -270,11 +302,13 @@ export const App: React.FC = () => {
     const prefix =
       templateId === 'optometry_master_v1'
         ? 'OPT'
-        : templateId === CUSTOM_FORMAT_TEMPLATE_ID
-          ? 'PRO'
-          : customFormats.some((format) => format.id === templateId)
-            ? 'FOR'
-            : 'MED';
+        : templateId === 'odontology_master_v1'
+          ? 'ODO'
+          : templateId === CUSTOM_FORMAT_TEMPLATE_ID
+            ? 'PRO'
+            : customFormats.some((format) => format.id === templateId)
+              ? 'FOR'
+              : 'MED';
     const sequence = consultations.filter((c) => c.patientId === patient.id).length + 1;
 
     const created = await createConsultation.mutateAsync({
@@ -302,7 +336,7 @@ export const App: React.FC = () => {
     });
 
     toast.success(t('toast.historyCreated'));
-    setView({ name: 'consultation', patientId: patient.id, consultationId: created.id });
+    goTo({ name: 'consultation', patientId: patient.id, consultationId: created.id });
   };
 
   /* ------------------------------ render ------------------------------ */
@@ -429,7 +463,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="font-semibold text-accent-ink hover:underline"
-              onClick={() => setView({ name: 'patients' })}
+              onClick={() => goTo({ name: 'patients' })}
             >
               {t('errors.backToPatients')}
             </button>
@@ -445,7 +479,8 @@ export const App: React.FC = () => {
           watermarkOpacity={preferences.watermarkOpacity}
           extensions={extensions.filter(
             (e) =>
-              (!e.consultationId && e.templateId === consultation.templateId) ||
+              (!e.consultationId &&
+                customFormats.some((format) => format.id === e.templateId && format.id === consultation.templateId)) ||
               e.consultationId === consultation.id
           )}
           formats={customFormats}
@@ -474,10 +509,10 @@ export const App: React.FC = () => {
           onDeleteConsultation={async () => {
             await deleteConsultationMutation.mutateAsync(consultation.id);
             toast.success(t('toast.historyDeleted'));
-            setView({ name: 'patient', patientId: patient.id });
+            goTo({ name: 'patient', patientId: patient.id });
           }}
-          onBack={() => setView({ name: 'patient', patientId: patient.id })}
-          onOpenPlans={() => setView({ name: 'settings', tab: 'plans' })}
+          onBack={() => goTo({ name: 'patient', patientId: patient.id })}
+          onOpenPlans={() => goTo({ name: 'settings', tab: 'plans' })}
         />
       );
     }
@@ -491,7 +526,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="font-semibold text-accent-ink hover:underline"
-              onClick={() => setView({ name: 'patients' })}
+              onClick={() => goTo({ name: 'patients' })}
             >
               {t('errors.backToPatients')}
             </button>
@@ -505,12 +540,12 @@ export const App: React.FC = () => {
           drafts={drafts}
           formats={customFormats}
           extensions={extensions}
-          onBack={() => setView({ name: 'patients' })}
-          onCreateFormat={() => setView({ name: 'settings', tab: 'format' })}
+          onBack={() => goTo({ name: 'patients' })}
+          onCreateFormat={() => goTo({ name: 'settings', tab: 'format' })}
           lockedFormatIds={getLockedFormatIds(customFormats, settings.licenseTier)}
           onCreateHistory={(templateId) => void handleCreateConsultation(patient, templateId)}
           onOpenConsultation={(consultation) =>
-            setView({ name: 'consultation', patientId: patient.id, consultationId: consultation.id })
+            goTo({ name: 'consultation', patientId: patient.id, consultationId: consultation.id })
           }
           onDeleteConsultation={async (consultation) => {
             await deleteConsultationMutation.mutateAsync(consultation.id);
@@ -522,7 +557,7 @@ export const App: React.FC = () => {
           onDeletePatient={async () => {
             await deletePatient.mutateAsync(patient.id);
             toast.success(t('toast.patientDeleted'));
-            setView({ name: 'patients' });
+            goTo({ name: 'patients' });
           }}
         />
       );
@@ -534,8 +569,8 @@ export const App: React.FC = () => {
         consultationCounts={consultationCounts}
         drafts={drafts}
         onCreatePatient={handleCreatePatient}
-        onOpenPatient={(patient) => setView({ name: 'patient', patientId: patient.id })}
-        onOpenTips={() => setView({ name: 'settings', tab: 'tips' })}
+        onOpenPatient={(patient) => goTo({ name: 'patient', patientId: patient.id })}
+        onOpenTips={() => goTo({ name: 'settings', tab: 'tips' })}
         onDeletePatient={async (patient) => {
           await deletePatient.mutateAsync(patient.id);
           toast.success(t('toast.patientDeleted'));
@@ -550,7 +585,7 @@ export const App: React.FC = () => {
       onNavigate={navigate}
       online={online}
       onLock={lockNow}
-      banner={<BetaBanner onOpenPlans={() => setView({ name: 'settings', tab: 'plans' })} />}
+      banner={<BetaBanner onOpenPlans={() => goTo({ name: 'settings', tab: 'plans' })} />}
     >
       <div className="space-y-4">
         <DriveAutoBackup ready={preferencesQuery.isSuccess} tier={settings.licenseTier} />
