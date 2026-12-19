@@ -40,3 +40,21 @@ export function fieldLabel(
 ): string {
   return t(`templates.${templateId}.fields.${field.id}`, { defaultValue: field.label });
 }
+
+/**
+ * Example/format hint for a field. It only ever accompanies a visible label;
+ * a template-specific example lives under `placeholders.<fieldId>`, with a
+ * shape-appropriate generic fallback for custom modules.
+ */
+export function fieldPlaceholder(
+  t: TFunction,
+  templateId: string,
+  field: { id: string; type?: string; placeholder?: string }
+): string {
+  const specific = t(`templates.${templateId}.placeholders.${field.id}`, { defaultValue: '' });
+  if (specific) return specific;
+  if (field.placeholder) return field.placeholder;
+  if (field.type === 'number') return t('editor.placeholderNumber');
+  if (field.type === 'textarea') return t('editor.placeholderTextarea');
+  return t('editor.placeholderText');
+}

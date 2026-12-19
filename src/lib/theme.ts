@@ -6,8 +6,7 @@ import { useSyncExternalStore } from 'react';
  *
  * The choice is a viewing preference: it names nobody, so it lives in
  * `localStorage` (not the encrypted vault) and is applied before React paints.
- * `system` is the default: the doctor's own phone or laptop already knows
- * whether it is light or dark, and the app simply agrees.
+ * `light` is the default; `system` and `dark` remain available from the switch.
  *
  * The resolved value lands on `<html data-theme="light|dark">`, which is what
  * the token overrides in `styles/index.css` hang from. Nothing else reads it.
@@ -25,13 +24,13 @@ function isThemeMode(value: unknown): value is ThemeMode {
   return value === 'system' || value === 'light' || value === 'dark';
 }
 
-/** Stored choice, or `system` when the doctor never picked one. */
+/** Stored choice, or `light` when the doctor never picked one. */
 export function readThemeMode(): ThemeMode {
   try {
     const stored = localStorage.getItem(THEME_KEY);
-    return isThemeMode(stored) ? stored : 'system';
+    return isThemeMode(stored) ? stored : 'light';
   } catch {
-    return 'system';
+    return 'light';
   }
 }
 

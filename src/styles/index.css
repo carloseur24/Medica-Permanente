@@ -4,7 +4,7 @@
 
 /* ==========================================================================
    Medica Permanente — Design System (Clinical Plus brand)
-   Base: 16px. One type family: IBM Plex Mono.
+   Base: 16px. One type family: Poppins.
 
    Brand source of truth: `medica-permanente-brand-pack-complete`
    (Monograma MP Clínico — Edición Clinical Plus).
@@ -15,67 +15,67 @@
    ========================================================================== */
 
 @font-face {
-  font-family: 'IBM Plex Mono';
+  font-family: 'Poppins';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('/fonts/ibm-plex-mono-400-latin-ext.woff2') format('woff2');
+  src: url('/fonts/poppins-400-latin-ext.woff2') format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
-  font-family: 'IBM Plex Mono';
+  font-family: 'Poppins';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('/fonts/ibm-plex-mono-400-latin.woff2') format('woff2');
+  src: url('/fonts/poppins-400-latin.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: 'IBM Plex Mono';
+  font-family: 'Poppins';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url('/fonts/ibm-plex-mono-500-latin-ext.woff2') format('woff2');
+  src: url('/fonts/poppins-500-latin-ext.woff2') format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
-  font-family: 'IBM Plex Mono';
+  font-family: 'Poppins';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url('/fonts/ibm-plex-mono-500-latin.woff2') format('woff2');
+  src: url('/fonts/poppins-500-latin.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: 'IBM Plex Mono';
+  font-family: 'Poppins';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url('/fonts/ibm-plex-mono-600-latin-ext.woff2') format('woff2');
+  src: url('/fonts/poppins-600-latin-ext.woff2') format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
-  font-family: 'IBM Plex Mono';
+  font-family: 'Poppins';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url('/fonts/ibm-plex-mono-600-latin.woff2') format('woff2');
+  src: url('/fonts/poppins-600-latin.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: 'IBM Plex Mono';
+  font-family: 'Poppins';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url('/fonts/ibm-plex-mono-700-latin-ext.woff2') format('woff2');
+  src: url('/fonts/poppins-700-latin-ext.woff2') format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
-  font-family: 'IBM Plex Mono';
+  font-family: 'Poppins';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url('/fonts/ibm-plex-mono-700-latin.woff2') format('woff2');
+  src: url('/fonts/poppins-700-latin.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
@@ -166,9 +166,9 @@
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
-  /* Height of the chrome AppLayout fixes to the top and bottom of the viewport. */
+  /* Fixed header height; the footer now scrolls in flow, so it reserves nothing. */
   --shell-top: 4rem;
-  --shell-bottom: 2.25rem;
+  --shell-bottom: 0rem;
   --shadow-overlay: 0 8px 24px rgba(15, 45, 58, 0.08), 0 1px 3px rgba(15, 45, 58, 0.06);
 
   color-scheme: light;
@@ -177,8 +177,8 @@
 /* ==========================================================================
    Theme — light is the `:root` above; dark only re-points the same tokens, so
    every component keeps using `bg-surface`, `text-ink`, `border-hairline`…
-   The doctor picks the mode beside the lock button (`src/lib/theme.ts`), and
-   `system` (the default) resolves to the device's own preference.
+   The doctor picks the mode beside the lock button (`src/lib/theme.ts`); light
+   is the default and `system` remains an explicit option.
    ========================================================================== */
 
 [data-theme='dark'] {
@@ -197,11 +197,11 @@
   --border-hairline: #1e4d61;
   --border-subtle: #16394a;
 
-  /* Block tones: same four keys, brand tints inverted */
-  --pastel-blue: #123542;
-  --pastel-sand: #0f3a37;
-  --pastel-sage: #14514a;
-  --pastel-rose: #122c35;
+  /* Block tones: lighter pastel cards in dark mode, with dark ink inside */
+  --pastel-blue: #d7e8ed;
+  --pastel-sand: #d3ece8;
+  --pastel-sage: #c7e6e1;
+  --pastel-rose: #dde7ec;
 
   /* Teal stays the primary fill; its text-safe variant brightens to clear 4.5:1 */
   --accent-primary: #0d8a7b;
@@ -273,7 +273,7 @@
 
   body {
     margin: 0;
-    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: 'Poppins', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
     /* matches the `base` step of the scale (17px at the default root size) */
     font-size: 1.0625rem;
     line-height: 1.65;
@@ -330,8 +330,18 @@
   /* Single source of truth for the primary action */
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded border px-4 text-sm font-semibold transition;
-    min-height: 2.5rem;
+    min-height: 2.75rem;
   }
+  /* On phones standard actions own the width; compact exceptions opt out. */
+  @media (max-width: 639.98px) {
+    .btn {
+      width: 100%;
+    }
+    .btn.btn-inline {
+      width: auto;
+    }
+  }
+
   .btn-primary {
     @apply border-accent bg-accent text-white hover:bg-accent-strong;
   }
@@ -420,13 +430,15 @@
     outline: none;
   }
 
-  /* The resting label already says what the field wants; a format hint only
-     earns its place once the label has moved up. */
+  /* Format examples accompany a visible label; on single-line fields the
+     label rests inside until focus, so the example appears on focus. Textareas
+     keep their label floated and can show the example immediately. */
   .field-input::placeholder {
     color: var(--text-muted);
+    opacity: 1;
   }
 
-  .field-input:not(:focus)::placeholder {
+  .field-input:not(:focus):not([data-multiline='true'])::placeholder {
     color: transparent;
   }
 
@@ -576,21 +588,21 @@
   }
 
   .sheet-frame {
-    @apply mx-auto w-full max-w-[816px] rounded-md border border-hairline bg-white p-4 sm:p-8;
+    @apply mx-auto w-full min-w-0 max-w-[816px] rounded-md border border-hairline bg-white p-3 sm:p-8;
   }
 
   /*
-   * Chrome reserved by `AppLayout`. Pages use `page-fill` instead of
-   * `min-h-screen` so the fixed header and footer never push the document past
-   * the viewport.
+   * Chrome reserved by `AppLayout`. The fixed header is offset here; the footer
+   * scrolls in flow after the page. Pages use `page-fill` instead of
+   * `min-h-screen` so they grow to fill the remaining column and push the
+   * footer to the bottom of the viewport on short pages.
    */
   .page-shell {
     padding-top: var(--shell-top);
-    padding-bottom: var(--shell-bottom);
   }
 
   .page-fill {
-    min-height: calc(100dvh - var(--shell-top) - var(--shell-bottom));
+    flex: 1 0 auto;
   }
 
   /* ------------------------------------------------------------------------
@@ -1066,7 +1078,7 @@
   --warning-bg: var(--status-warn-bg);
   --warning-text: var(--status-warn-ink);
   --warning-border: var(--status-warn-border);
-  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: 'Poppins', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 0.9375rem;
 }
 
@@ -1132,4 +1144,19 @@
 
 .mp-tone[data-tone='rose'] {
   background-color: var(--pastel-rose, #eef2f5);
+}
+
+/* Lighter pastel cards in dark mode need dark ink for WCAG contrast. */
+[data-theme='dark'] .mp-tone {
+  color-scheme: light;
+  --text-primary: #0f2d3a;
+  --text-secondary: #1e4d61;
+  --text-muted: #52646d;
+  --bg-surface: #ffffff;
+  --bg-subtle: #e7eff2;
+  --border-hairline: #c3d3d8;
+  --border-subtle: #d9e4e8;
+  --accent-primary: #0d8a7b;
+  --accent-ink: #08665b;
+  --accent-subtle: #e6f6f4;
 }

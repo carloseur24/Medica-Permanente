@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ChevronRight, Fingerprint, KeyRound } from '../ui/brandIcons';
 import { useTranslation } from 'react-i18next';
 import {
+  hasPasskeyEnrolled,
   isPlatformAuthenticatorAvailable,
   unlockVaultWithPasskey,
   unlockVaultWithPin,
@@ -28,14 +29,14 @@ export const VaultLockScreen: React.FC<VaultLockScreenProps> = ({ vaultMeta, onU
 
   useEffect(() => {
     let active = true;
-    if (!vaultMeta.wrappedDekPasskey) return;
+    if (!hasPasskeyEnrolled(vaultMeta)) return;
     isPlatformAuthenticatorAvailable().then((ok) => {
       if (active) setFingerprintReady(ok);
     });
     return () => {
       active = false;
     };
-  }, [vaultMeta.wrappedDekPasskey]);
+  }, [vaultMeta]);
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -142,12 +143,12 @@ export const VaultLockScreen: React.FC<VaultLockScreenProps> = ({ vaultMeta, onU
             disclosure can open without ever re-centring (moving) it.
           */}
           <div className="absolute left-0 right-0 top-full mt-6 space-y-6">
-            <details className="group border-t border-hairline pt-3 text-sm text-ink-soft">
+            <details className="group border-t border-hairline pt-3 text-base text-ink-soft">
               <summary className="flex cursor-pointer list-none items-center gap-2 text-left text-xs font-semibold text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden">
                 <ChevronRight className="h-3.5 w-3.5 shrink-0 transition-transform group-open:rotate-90" />
                 {t('lock.whatIs')}
               </summary>
-              <ul className="mt-2 space-y-1.5 pl-5 text-sm">
+              <ul className="mt-2 space-y-1.5 pl-5 text-base">
                 {WHAT_IS_KEYS.map((key) => (
                   <li key={key}>· {t(`lock.whatIsPoints.${key}`)}</li>
                 ))}

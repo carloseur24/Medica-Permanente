@@ -19,6 +19,11 @@ export interface TextFieldProps {
   label?: string;
   hint?: string;
   error?: string;
+  /**
+   * Example/format hint only. Never replaces `label`: the visible label stays
+   * rendered above (floating) so the field keeps its context while typing.
+   */
+  placeholder?: string;
   value: string;
   onChange: (value: string) => void;
   type?: 'text' | 'password' | 'number' | 'date' | 'search' | 'tel' | 'email';
@@ -53,6 +58,7 @@ export const TextField: React.FC<TextFieldProps> = ({
   label,
   hint,
   error,
+  placeholder,
   value,
   onChange,
   type = 'text',
@@ -146,11 +152,11 @@ export const TextField: React.FC<TextFieldProps> = ({
     <textarea
       {...controlProps}
       rows={rows}
-      placeholder=" "
+      placeholder={placeholder ?? ' '}
       data-multiline={isCell ? undefined : 'true'}
     />
   ) : (
-    <input {...controlProps} type={type} inputMode={inputMode} placeholder=" " />
+    <input {...controlProps} type={type} inputMode={inputMode} placeholder={placeholder ?? ' '} />
   );
 
   const footnote = (
@@ -640,6 +646,8 @@ export interface FileFieldProps {
   maxBytes?: number;
   /** `dropzone` is the full-width dashed target used for images (logo). */
   variant?: 'button' | 'dropzone';
+  /** Hints phones to open the rear camera directly (scanned paper pages). */
+  capture?: 'environment' | 'user';
 }
 
 export const FileField: React.FC<FileFieldProps> = ({
@@ -650,6 +658,7 @@ export const FileField: React.FC<FileFieldProps> = ({
   hint,
   maxBytes = MAX_IMAGE_BYTES,
   variant = 'button',
+  capture,
 }) => {
   const inputId = useId();
   const { t } = useTranslation();
@@ -670,6 +679,7 @@ export const FileField: React.FC<FileFieldProps> = ({
         id={inputId}
         type="file"
         accept={accept}
+        capture={capture}
         className="sr-only"
         onChange={(e) => {
           const picked = e.target.files?.[0] ?? null;

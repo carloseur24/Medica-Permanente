@@ -3,27 +3,40 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   Consultation,
   CustomFieldExtension,
+  CustomFormat,
   DoctorSettings,
+  LicenseTier,
   Patient,
   PatientFormValues,
 } from '../types';
 import {
   db,
   deleteConsultation,
+  deleteCustomExtension,
+  deleteCustomFormat,
   deleteDraft,
   deletePatientData,
   getDoctorIdentity,
   getPreferences,
   listAllConsultations,
   listCustomExtensions,
+  listCustomFormats,
   listPatients,
   loadDraft,
   saveConsultation,
   saveCustomExtension,
+  saveCustomFormat,
   saveDoctorSettings,
   saveDraft,
   savePatient,
 } from '../db/dexie';
+import { nextSectionOrder } from '../templates/customFormats';
+import { canAddModule, canCreateFormat } from '../templates/entitlements';
+import {
+  BUILTIN_TEMPLATES,
+  CUSTOM_FORMAT_TEMPLATE_ID,
+  getTemplateById,
+} from '../templates/extensions';
 
 export const queryKeys = {
   patients: ['patients'] as const,
@@ -32,6 +45,7 @@ export const queryKeys = {
   preferences: ['preferences'] as const,
   consultationCounts: ['consultationCounts'] as const,
   extensions: ['extensions'] as const,
+  customFormats: ['customFormats'] as const,
 };
 
 export function usePatientsQuery(dek: CryptoKey | null) {
@@ -103,6 +117,22 @@ export function useExtensionsQuery(dek: CryptoKey | null) {
   });
 }
 
+/**
+ * Saved formats. While the vault is locked nothing is read and the list is
+ * empty, so a caller can always treat `data` as an array.
+ */
+const NO_FORMATS: CustomFormat[] = [];
+
+export function useCustomFormatsQuery(dek: CryptoKey | null) {
+  return useQuery({
+    queryKey: queryKeys.customFormats,
+    queryFn: () => listCustomFormats(dek as CryptoKey),
+    enabled: Boolean(dek),
+    placeholderData: NO_FORMATS,
+    staleTime: Infinity,
+  });
+}
+
 /** Where a patient form draft lives: one key per patient, or `new`. */
 export interface PatientDraftStore {
   load(scope: string): Promise<PatientFormValues | null>;
@@ -164,7 +194,12 @@ export function useDeletePatient(dek: CryptoKey | null) {
   return useMutation({
     mutationFn: (patientId: string) => deletePatientData(patientId),
     onSuccess: () =>
-      invalidate([queryKeys.patients, queryKeys.consultations, queryKeys.consultationCounts]),
+      invalidate([
+        queryKeys.patients,
+        queryKeys.consultations,
+        queryKeys.consultationCounts,
+        queryKeys.extensions,
+      ]),
   });
 }
 
@@ -190,7 +225,12 @@ export function useDeleteConsultation(dek: CryptoKey | null) {
   const invalidate = useInvalidateClinic();
   return useMutation({
     mutationFn: (consultationId: string) => deleteConsultation(consultationId),
-    onSuccess: () => invalidate([queryKeys.consultations, queryKeys.consultationCounts]),
+    onSuccess: () =>
+      invalidate([
+        queryKeys.consultations,
+        queryKeys.consultationCounts,
+        queryKeys.extensions,
+      ]),
   });
 }
 
@@ -206,6 +246,142 @@ export function useAddExtension(dek: CryptoKey | null) {
   const invalidate = useInvalidateClinic();
   return useMutation({
     mutationFn: (ext: CustomFieldExtension) => saveCustomExtension(dek as CryptoKey, ext),
-    onSuccess: () => invalidate([queryKeys.extensions]),
+    // A module is a section of some format, so both lists go stale together.
+    onSuccess: () => invalidate([queryKeys.extensions, queryKeys.customFormats]),
+  });
+}
+
+export function useDeleteExtension(dek: CryptoKey | null) {
+  const invalidate = useInvalidateClinic();
+  return useMutation({
+    mutationFn: (extensionId: string) => deleteCustomExtension(extensionId),
+    onSuccess: () => invalidate([queryKeys.extensions, queryKeys.customFormats]),
+  });
+}
+
+export interface CreateCustomFormatInput {
+  name: string;
+  baseTemplateId?: string;
+  /**
+   * Built-in id or saved-format id used as a preset. A saved format also
+   * copies its hide/order configuration and its permanent modules.
+   */
+  sourceTemplateId?: string;
+  /** When set, dynamic sections of this history become permanent modules. */
+  consultationId?: string;
+}
+
+/** Ids are opaque and never personal: the name lives in the sealed payload. */
+function newCustomFormatId(): string {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  return `format_${uuid ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`}`;
+}
+
+function newExtensionId(): string {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  return `ext_${uuid ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`}`;
+}
+
+/**
+ * Creates a format either from a built-in base, from another saved format
+ * (a preset/copy), or from a history (structure + its dynamic sections, never
+ * the patient's values). Modules are cloned with fresh ids so deleting the
+ * source format can never orphan the copy.
+ */
+export function useCreateCustomFormat(dek: CryptoKey | null, licenseTier: LicenseTier) {
+  const invalidate = useInvalidateClinic();
+  return useMutation({
+    mutationFn: async ({
+      name,
+      baseTemplateId,
+      sourceTemplateId,
+      consultationId,
+    }: CreateCustomFormatInput) => {
+      const key = dek as CryptoKey;
+      const existingFormats = await listCustomFormats(key);
+      if (
+        !canCreateFormat({
+          existingCount: existingFormats.length,
+          tier: licenseTier,
+        })
+      ) {
+        throw new Error('CUSTOM_FORMAT_LIMIT_REACHED');
+      }
+      const sourceFormat = sourceTemplateId
+        ? existingFormats.find((item) => item.id === sourceTemplateId)
+        : undefined;
+      const builtinIds = new Set(BUILTIN_TEMPLATES.map((template) => template.id));
+      const resolvedBaseId = sourceFormat
+        ? sourceFormat.baseTemplateId
+        : sourceTemplateId && builtinIds.has(sourceTemplateId)
+          ? sourceTemplateId
+          : sourceTemplateId === CUSTOM_FORMAT_TEMPLATE_ID
+            ? 'general_medicine_v1'
+            : baseTemplateId && builtinIds.has(baseTemplateId)
+              ? baseTemplateId
+              : BUILTIN_TEMPLATES[0].id;
+      const base = getTemplateById(resolvedBaseId);
+
+      const allExtensions = await listCustomExtensions(key);
+      const sourceModules = [
+        ...(sourceFormat
+          ? allExtensions.filter(
+              (ext) => !ext.consultationId && ext.templateId === sourceFormat.id
+            )
+          : []),
+        ...(consultationId
+          ? allExtensions.filter((ext) => ext.consultationId === consultationId)
+          : []),
+      ];
+      for (let index = 0; index < sourceModules.length; index += 1) {
+        if (!canAddModule({ existingCount: index, tier: licenseTier })) {
+          throw new Error('CUSTOM_FORMAT_MODULE_LIMIT_REACHED');
+        }
+      }
+
+      const now = new Date().toISOString();
+      const format: CustomFormat = {
+        id: newCustomFormatId(),
+        name: name.trim(),
+        baseTemplateId: base.id,
+        hiddenSectionIds: sourceFormat ? [...sourceFormat.hiddenSectionIds] : [],
+        sectionOrder: sourceFormat ? [...sourceFormat.sectionOrder] : nextSectionOrder(base),
+        createdAt: now,
+        updatedAt: now,
+      };
+      const saved = await saveCustomFormat(key, format);
+
+      for (const module of sourceModules) {
+        await saveCustomExtension(key, {
+          id: newExtensionId(),
+          templateId: saved.id,
+          title: module.title,
+          kind: module.kind,
+          options: module.options ? [...module.options] : undefined,
+          rows: module.rows ? [...module.rows] : undefined,
+          customImageBase64: module.customImageBase64,
+          createdAt: now,
+        });
+      }
+      return saved;
+    },
+    onSuccess: () => invalidate([queryKeys.extensions, queryKeys.customFormats]),
+  });
+}
+
+/** Rename, hide and reorder all save the whole format; the store bumps `updatedAt`. */
+export function useUpdateCustomFormat(dek: CryptoKey | null) {
+  const invalidate = useInvalidateClinic();
+  return useMutation({
+    mutationFn: (format: CustomFormat) => saveCustomFormat(dek as CryptoKey, format),
+    onSuccess: () => invalidate([queryKeys.extensions, queryKeys.customFormats]),
+  });
+}
+
+export function useDeleteCustomFormat(dek: CryptoKey | null) {
+  const invalidate = useInvalidateClinic();
+  return useMutation({
+    mutationFn: (formatId: string) => deleteCustomFormat(formatId),
+    onSuccess: () => invalidate([queryKeys.extensions, queryKeys.customFormats]),
   });
 }

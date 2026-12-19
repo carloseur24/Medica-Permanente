@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pin } from '../ui/brandIcons';
 import type { MarkdownSection } from './MarkdownDocument';
@@ -33,6 +33,8 @@ const withoutOrdinal = (text: string): string => text.replace(/^\d+[.)]\s*/, '')
 export const LegalSectionIndex: React.FC<LegalSectionIndexProps> = ({ sections, label }) => {
   const { t } = useTranslation();
   const [activeId, setActiveId] = useState<string>(sections[0]?.id ?? '');
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileBarRef = useRef<HTMLDivElement | null>(null);
   /* Pinned by default: the index is the map of the document, not a surprise. */
   const [pinned, setPinned] = useState<boolean>(() => {
     try {
@@ -84,6 +86,23 @@ export const LegalSectionIndex: React.FC<LegalSectionIndexProps> = ({ sections, 
     return () => window.removeEventListener('scroll', onScroll);
   }, [sections]);
 
+  /* Mobile drawer: close on selection, outside tap or Escape. */
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!mobileBarRef.current?.contains(event.target as Node)) setMobileOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [mobileOpen]);
+
   if (sections.length === 0) return null;
 
   const activeSection = sections.find((section) => section.id === activeId) ?? sections[0];
@@ -93,14 +112,18 @@ export const LegalSectionIndex: React.FC<LegalSectionIndexProps> = ({ sections, 
   return (
     <>
       {/* Mobile: sticky INDEX bar + drawer */}
-      <div className="mobile-bar no-print -mx-4">
+      <div className="mobile-bar no-print -mx-4" ref={mobileBarRef}>
         <div className="mobile-bar-inner mx-auto w-full max-w-shell px-4">
           <div className="mobile-status">
             <span className="mobile-kicker">{t('legal.index.kicker')}</span>
             <span className="toc-current-label">{currentLabel}</span>
           </div>
 
-          <details className="mobile-toc">
+          <details
+            className="mobile-toc"
+            open={mobileOpen}
+            onToggle={(event) => setMobileOpen(event.currentTarget.open)}
+          >
             <summary>{t('legal.index.contents')}</summary>
             <nav className="mobile-toc-panel" aria-label={label}>
               <ul className="mobile-toc-list">
@@ -108,6 +131,7 @@ export const LegalSectionIndex: React.FC<LegalSectionIndexProps> = ({ sections, 
                   <li key={section.id}>
                     <a
                       href={`#${section.id}`}
+                      onClick={() => setMobileOpen(false)}
                       className={`mobile-toc-link${isActive(section.id) ? ' is-active' : ''}`}
                     >
                       <span className="toc-num">{pad(index)}</span>
@@ -120,6 +144,7 @@ export const LegalSectionIndex: React.FC<LegalSectionIndexProps> = ({ sections, 
                           <li key={child.id}>
                             <a
                               href={`#${child.id}`}
+                              onClick={() => setMobileOpen(false)}
                               className={`mobile-toc-link${isActive(child.id) ? ' is-active' : ''}`}
                             >
                               <span className="min-w-0">{child.text}</span>

@@ -48,7 +48,7 @@ export const RecoveryKeyActions: React.FC<RecoveryKeyActionsProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-2 gap-2">
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <button type="button" onClick={handleDownload} className="btn btn-secondary text-sm">
         <Download className="h-4 w-4" /> {t('onboarding.recovery.download')}
       </button>

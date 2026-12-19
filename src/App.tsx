@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -16,7 +16,9 @@ import {
   saveVaultMeta,
 } from './db/dexie';
 import { generateVaultId, type VaultMetaRecord } from './crypto/vault';
-import { getTemplateById } from './templates/extensions';
+import { CUSTOM_FORMAT_TEMPLATE_ID } from './templates/extensions';
+import { resolveTemplate } from './templates/customFormats';
+import { getLockedFormatIds } from './templates/entitlements';
 import { ensureFirstRunPatient } from './db/firstRun';
 import { BrandMark } from './components/ui/BrandMark';
 import { isOnboardingComplete, markOnboardingComplete } from './lib/onboarding';
@@ -34,8 +36,11 @@ import {
   useConsultationCountsQuery,
   useConsultationsQuery,
   useCreateConsultation,
+  useCreateCustomFormat,
   useCreatePatient,
   useDeleteConsultation,
+  useDeleteExtension,
+  useCustomFormatsQuery,
   useDeletePatient,
   useExtensionsQuery,
   useIdentityQuery,
@@ -57,7 +62,6 @@ import { SettingsAndPlansView, type SettingsTab } from './components/settings/Se
 import { BetaBanner } from './components/ui/BetaBanner';
 import { DriveAutoBackup } from './components/ui/DriveAutoBackup';
 import { DriveRestorePrompt } from './components/ui/DriveRestorePrompt';
-import { IosInstallGuard } from './components/ui/IosInstallGuard';
 import { LegalPage } from './components/legal/LegalPage';
 import { LegalAcceptance } from './components/legal/LegalAcceptance';
 import { acceptLegal, hasAcceptedLegal } from './lib/legalAcceptance';
@@ -77,7 +81,7 @@ const PUBLIC_LEGAL_ROUTES: Record<string, LegalDocumentId> = {
 type View =
   | { name: 'patients' }
   | { name: 'patient'; patientId: string }
-  | { name: 'consultation'; patientId: string; consultationId: string }
+  | { name: 'consultation'; patientId: string; consultationId: string; isNew?: boolean }
   | { name: 'settings'; tab: SettingsTab };
 
 export const App: React.FC = () => {
@@ -94,6 +98,38 @@ export const App: React.FC = () => {
   const [dek, setDek] = useState<CryptoKey | null>(null);
   const [phase, setPhase] = useState<'landing' | 'wizard'>('landing');
   const [view, setView] = useState<View>({ name: 'patients' });
+  const viewRef = useRef(view);
+  /** Every in-app navigation pushes a history entry so phone back gestures navigate the app. */
+  const goTo = useCallback((next: View) => {
+    viewRef.current = next;
+    setView(next);
+    try {
+      window.history.pushState({ mpView: next }, '');
+    } catch {
+      // History unavailable (file:// or restricted webview): state navigation still works.
+    }
+  }, []);
+
+  /* Browser / phone back gesture walks the app history instead of closing the web app. */
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!window.history.state?.mpView) {
+      try {
+        window.history.replaceState({ mpView: viewRef.current }, '');
+      } catch {
+        // Ignore: no History API access.
+      }
+    }
+    const onPopState = (event: PopStateEvent) => {
+      const next = (event.state as { mpView?: View } | null)?.mpView;
+      const resolved: View =
+        next && typeof next === 'object' && 'name' in next ? next : { name: 'patients' };
+      viewRef.current = resolved;
+      setView(resolved);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [online, setOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -118,6 +154,7 @@ export const App: React.FC = () => {
   const preferencesQuery = usePreferencesQuery(!legalDocument);
   const countsQuery = useConsultationCountsQuery(dek);
   const extensionsQuery = useExtensionsQuery(dek);
+  const formatsQuery = useCustomFormatsQuery(dek);
 
   const createPatient = useCreatePatient(dek);
   const updatePatient = useUpdatePatient(dek);
@@ -127,14 +164,17 @@ export const App: React.FC = () => {
   const deleteConsultationMutation = useDeleteConsultation(dek);
   const saveSettings = useSaveSettings(dek);
   const addExtension = useAddExtension(dek);
+  const deleteExtension = useDeleteExtension(dek);
   const drafts = usePatientDraft(dek);
 
   const patients = patientsQuery.data ?? [];
   const consultations = consultationsQuery.data ?? [];
   const extensions = extensionsQuery.data ?? [];
+  const customFormats = formatsQuery.data ?? [];
   const preferences = preferencesQuery.data ?? DEFAULT_DOCTOR_PREFERENCES;
   const identity = identityQuery.data ?? DEFAULT_DOCTOR_IDENTITY;
   const settings = useMemo(() => ({ ...identity, ...preferences }), [identity, preferences]);
+  const createFormat = useCreateCustomFormat(dek, settings.licenseTier);
 
   /* ---------- boot: metadata + session (reload never logs you out) ---------- */
   useEffect(() => {
@@ -183,7 +223,7 @@ export const App: React.FC = () => {
     return startInactivityWatch(() => {
       clearSession();
       setDek(null);
-      setView({ name: 'patients' });
+      goTo({ name: 'patients' });
       // The query cache holds the decrypted arrays; dropping it is what makes
       // the lock actually forget patient data instead of only hiding it.
       queryClient.clear();
@@ -193,7 +233,7 @@ export const App: React.FC = () => {
   const lockNow = useCallback(() => {
     clearSession();
     setDek(null);
-    setView({ name: 'patients' });
+    goTo({ name: 'patients' });
     // Same reason as the inactivity path: no decrypted rows may outlive the lock.
     queryClient.clear();
   }, [queryClient]);
@@ -214,7 +254,7 @@ export const App: React.FC = () => {
     markOnboardingComplete();
     setVaultMeta(meta);
     setDek(key);
-    setView({ name: 'patients' });
+    goTo({ name: 'patients' });
     await persistSession(key);
     await ensureFirstRunPatient(key);
   };
@@ -222,8 +262,8 @@ export const App: React.FC = () => {
   const consultationCounts = countsQuery.data ?? {};
 
   const navigate = (key: NavKey) => {
-    if (key === 'patients') setView({ name: 'patients' });
-    else setView({ name: 'settings', tab: 'professional' });
+    if (key === 'patients') goTo({ name: 'patients' });
+    else goTo({ name: 'settings', tab: 'professional' });
   };
 
   const handleCreatePatient = async (values: PatientFormValues) => {
@@ -236,7 +276,7 @@ export const App: React.FC = () => {
       updatedAt: now,
     });
     toast.success(t('toast.patientCreated'));
-    setView({ name: 'patient', patientId: created.id });
+    goTo({ name: 'patient', patientId: created.id });
   };
 
   const handleUpdatePatient = async (patientId: string, values: PatientFormValues) => {
@@ -248,11 +288,27 @@ export const App: React.FC = () => {
 
   const handleCreateConsultation = async (patient: Patient, templateId: string) => {
     if (!dek) return;
+    // "Recientes" tracks the id the doctor actually picked, never the resolved one.
     rememberTemplateUse(templateId);
-    const template = getTemplateById(templateId);
+    const template = resolveTemplate(templateId, { formats: customFormats, extensions });
     const now = new Date().toISOString();
+    /*
+     * History-number prefixes, one per origin and never reused:
+     *  - OPT  Optometría
+     *  - MED  Medicina General and any other built-in fallback
+     *  - PRO  the legacy `custom_format_v1` id still stored on old histories
+     *  - FOR  a saved custom format, so it cannot be mistaken for a built-in
+     */
     const prefix =
-      templateId === 'optometry_master_v1' ? 'OPT' : templateId === 'custom_format_v1' ? 'PRO' : 'MED';
+      templateId === 'optometry_master_v1'
+        ? 'OPT'
+        : templateId === 'odontology_master_v1'
+          ? 'ODO'
+          : templateId === CUSTOM_FORMAT_TEMPLATE_ID
+            ? 'PRO'
+            : customFormats.some((format) => format.id === templateId)
+              ? 'FOR'
+              : 'MED';
     const sequence = consultations.filter((c) => c.patientId === patient.id).length + 1;
 
     const created = await createConsultation.mutateAsync({
@@ -280,7 +336,7 @@ export const App: React.FC = () => {
     });
 
     toast.success(t('toast.historyCreated'));
-    setView({ name: 'consultation', patientId: patient.id, consultationId: created.id });
+    goTo({ name: 'consultation', patientId: patient.id, consultationId: created.id, isNew: true });
   };
 
   /* ------------------------------ render ------------------------------ */
@@ -301,14 +357,11 @@ export const App: React.FC = () => {
   }
 
   /*
-   * The consent door sits above the vault, not inside onboarding: an existing
-   * doctor (with a vault and a session) must also accept a current or updated
-   * document before the lock screen or the patient list appears.
+   * A brand-new doctor sees the landing first; the setup wizard asks for the
+   * key and then, as step 2, for accepting the documents. Existing doctors
+   * whose acceptance is missing or outdated still pass the consent door before
+   * the lock screen, so no vault opens under an unaccepted policy.
    */
-  if (!legalAccepted) {
-    return <LegalAcceptance onAccepted={handleLegalAccepted} />;
-  }
-
   if (!vaultMeta) {
     return (
       <>
@@ -319,6 +372,8 @@ export const App: React.FC = () => {
         />
         {phase === 'wizard' && (
           <OnboardingWizard
+            legalAccepted={legalAccepted}
+            onAcceptLegal={handleLegalAccepted}
             onCancel={async () => {
               const existing = await getVaultMeta();
               if (existing) {
@@ -337,6 +392,10 @@ export const App: React.FC = () => {
     );
   }
 
+  if (!legalAccepted) {
+    return <LegalAcceptance onAccepted={handleLegalAccepted} />;
+  }
+
   if (!dek) {
     return (
       <VaultLockScreen
@@ -351,7 +410,16 @@ export const App: React.FC = () => {
   const activeNav: NavKey = view.name === 'settings' ? 'settings' : 'patients';
 
   const renderContent = () => {
-    if (patientsQuery.isLoading || consultationsQuery.isLoading || identityQuery.isLoading) {
+    if (
+      patientsQuery.isLoading ||
+      consultationsQuery.isLoading ||
+      identityQuery.isLoading ||
+      // A history on a saved format must not paint its General Medicine
+      // fallback first: typing in that window would land under the wrong ids.
+      // The formats query serves `[]` as placeholder data, so `isPlaceholderData`
+      // is what flags the first paint, not `isLoading`.
+      (view.name === 'consultation' && (formatsQuery.isLoading || formatsQuery.isPlaceholderData))
+    ) {
       return <p className="text-sm text-ink-muted">{t('app.loading')}</p>;
     }
 
@@ -375,6 +443,7 @@ export const App: React.FC = () => {
               patientsQuery.refetch(),
               consultationsQuery.refetch(),
               extensionsQuery.refetch(),
+              formatsQuery.refetch(),
               identityQuery.refetch(),
               preferencesQuery.refetch(),
               countsQuery.refetch(),
@@ -394,7 +463,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="font-semibold text-accent-ink hover:underline"
-              onClick={() => setView({ name: 'patients' })}
+              onClick={() => goTo({ name: 'patients' })}
             >
               {t('errors.backToPatients')}
             </button>
@@ -408,7 +477,14 @@ export const App: React.FC = () => {
           settings={settings}
           watermarkBase64={identity.watermarkBase64}
           watermarkOpacity={preferences.watermarkOpacity}
-          extensions={extensions.filter((e) => e.templateId === consultation.templateId)}
+          extensions={extensions.filter(
+            (e) =>
+              (!e.consultationId &&
+                customFormats.some((format) => format.id === e.templateId && format.id === consultation.templateId)) ||
+              e.consultationId === consultation.id
+          )}
+          formats={customFormats}
+          isNew={Boolean(view.isNew)}
           onSaveConsultation={async (next: Consultation) => {
             try {
               await saveConsultation.mutateAsync(next);
@@ -420,13 +496,24 @@ export const App: React.FC = () => {
           onAddExtension={async (ext: CustomFieldExtension) => {
             await addExtension.mutateAsync(ext);
           }}
+          onDeleteExtension={async (extensionId: string) => {
+            await deleteExtension.mutateAsync(extensionId);
+          }}
+          onSaveAsFormat={async (name: string) => {
+            await createFormat.mutateAsync({
+              name,
+              sourceTemplateId: consultation.templateId,
+              consultationId: consultation.id,
+            });
+            toast.success(t('settings.format.created'));
+          }}
           onDeleteConsultation={async () => {
             await deleteConsultationMutation.mutateAsync(consultation.id);
             toast.success(t('toast.historyDeleted'));
-            setView({ name: 'patient', patientId: patient.id });
+            goTo({ name: 'patient', patientId: patient.id });
           }}
-          onBack={() => setView({ name: 'patient', patientId: patient.id })}
-          onOpenPlans={() => setView({ name: 'settings', tab: 'plans' })}
+          onBack={() => goTo({ name: 'patient', patientId: patient.id })}
+          onOpenPlans={() => goTo({ name: 'settings', tab: 'plans' })}
         />
       );
     }
@@ -440,7 +527,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="font-semibold text-accent-ink hover:underline"
-              onClick={() => setView({ name: 'patients' })}
+              onClick={() => goTo({ name: 'patients' })}
             >
               {t('errors.backToPatients')}
             </button>
@@ -452,10 +539,14 @@ export const App: React.FC = () => {
           patient={patient}
           consultations={consultations.filter((c) => c.patientId === patient.id)}
           drafts={drafts}
-          onBack={() => setView({ name: 'patients' })}
+          formats={customFormats}
+          extensions={extensions}
+          onBack={() => goTo({ name: 'patients' })}
+          onCreateFormat={() => goTo({ name: 'settings', tab: 'format' })}
+          lockedFormatIds={getLockedFormatIds(customFormats, settings.licenseTier)}
           onCreateHistory={(templateId) => void handleCreateConsultation(patient, templateId)}
           onOpenConsultation={(consultation) =>
-            setView({ name: 'consultation', patientId: patient.id, consultationId: consultation.id })
+            goTo({ name: 'consultation', patientId: patient.id, consultationId: consultation.id })
           }
           onDeleteConsultation={async (consultation) => {
             await deleteConsultationMutation.mutateAsync(consultation.id);
@@ -467,7 +558,7 @@ export const App: React.FC = () => {
           onDeletePatient={async () => {
             await deletePatient.mutateAsync(patient.id);
             toast.success(t('toast.patientDeleted'));
-            setView({ name: 'patients' });
+            goTo({ name: 'patients' });
           }}
         />
       );
@@ -479,7 +570,8 @@ export const App: React.FC = () => {
         consultationCounts={consultationCounts}
         drafts={drafts}
         onCreatePatient={handleCreatePatient}
-        onOpenPatient={(patient) => setView({ name: 'patient', patientId: patient.id })}
+        onOpenPatient={(patient) => goTo({ name: 'patient', patientId: patient.id })}
+        onOpenTips={() => goTo({ name: 'settings', tab: 'tips' })}
         onDeletePatient={async (patient) => {
           await deletePatient.mutateAsync(patient.id);
           toast.success(t('toast.patientDeleted'));
@@ -494,11 +586,10 @@ export const App: React.FC = () => {
       onNavigate={navigate}
       online={online}
       onLock={lockNow}
-      banner={<BetaBanner onOpenPlans={() => setView({ name: 'settings', tab: 'plans' })} />}
+      banner={<BetaBanner onOpenPlans={() => goTo({ name: 'settings', tab: 'plans' })} />}
     >
       <div className="space-y-4">
-        <DriveAutoBackup ready={preferencesQuery.isSuccess} />
-        <IosInstallGuard onOpenPlans={() => setView({ name: 'settings', tab: 'plans' })} />
+        <DriveAutoBackup ready={preferencesQuery.isSuccess} tier={settings.licenseTier} />
         {renderContent()}
       </div>
     </AppShell>
