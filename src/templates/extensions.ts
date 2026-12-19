@@ -7,11 +7,13 @@ import type {
 } from '../types';
 import { OPTOMETRY_MASTER_TEMPLATE } from './optometry';
 import { GENERAL_MEDICINE_TEMPLATE } from './generalMedicine';
+import { ODONTOLOGY_MASTER_TEMPLATE } from './odontology';
 import { canAddExtension, MAX_FREE_EXTENSIONS } from './config';
 
 export const BUILTIN_TEMPLATES: TemplateSchema[] = [
   OPTOMETRY_MASTER_TEMPLATE,
   GENERAL_MEDICINE_TEMPLATE,
+  ODONTOLOGY_MASTER_TEMPLATE,
 ];
 
 /** A professional's own format has a real record now; this id is legacy only. */
@@ -135,11 +137,16 @@ export function mergeTemplateWithExtensions(
   extensions: CustomFieldExtension[],
   consultationId?: string
 ): TemplateSchema {
-  const matching = extensions.filter(
-    (e) =>
-      (!e.consultationId && e.templateId === base.id) ||
-      (consultationId !== undefined && e.consultationId === consultationId)
-  );
+  /*
+   * Sections added while filling a history are temporary: they belong only to
+   * that consultation (`consultationId`) and never to the built-in template.
+   * Permanent modules live only on a saved format (`templateId === format.id`),
+   * never on a built-in, so an old row left behind by a previous beta cannot
+   * leak into every new history.
+   */
+  const matching = consultationId
+    ? extensions.filter((e) => e.consultationId === consultationId)
+    : [];
   if (matching.length === 0) return base;
 
   const customSections = matching.map(extensionToSection);
