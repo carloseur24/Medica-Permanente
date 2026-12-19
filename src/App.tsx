@@ -81,7 +81,7 @@ const PUBLIC_LEGAL_ROUTES: Record<string, LegalDocumentId> = {
 type View =
   | { name: 'patients' }
   | { name: 'patient'; patientId: string }
-  | { name: 'consultation'; patientId: string; consultationId: string }
+  | { name: 'consultation'; patientId: string; consultationId: string; isNew?: boolean }
   | { name: 'settings'; tab: SettingsTab };
 
 export const App: React.FC = () => {
@@ -336,7 +336,7 @@ export const App: React.FC = () => {
     });
 
     toast.success(t('toast.historyCreated'));
-    goTo({ name: 'consultation', patientId: patient.id, consultationId: created.id });
+    goTo({ name: 'consultation', patientId: patient.id, consultationId: created.id, isNew: true });
   };
 
   /* ------------------------------ render ------------------------------ */
@@ -484,6 +484,7 @@ export const App: React.FC = () => {
               e.consultationId === consultation.id
           )}
           formats={customFormats}
+          isNew={Boolean(view.isNew)}
           onSaveConsultation={async (next: Consultation) => {
             try {
               await saveConsultation.mutateAsync(next);
