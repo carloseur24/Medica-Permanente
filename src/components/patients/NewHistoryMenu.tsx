@@ -223,6 +223,26 @@ export const NewHistoryMenu: React.FC<NewHistoryMenuProps> = ({
               />
             </div>
 
+            {/* Navigation, not a template: pinned first so creating a format is always one tap away. */}
+            <button
+              type="button"
+              onClick={() => {
+                closeMenu();
+                onCreateFormat();
+              }}
+              className={`flex w-full shrink-0 items-start gap-2.5 border-b border-line text-left hover:bg-subtle ${isMobile ? 'min-h-16 bg-surface px-4 py-3' : 'min-h-11 px-3 py-2'}`}
+            >
+              <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md border border-hairline text-accent-ink">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-ink">
+                  {t('newHistory.customLabel')}
+                </span>
+                <span className="block text-xs text-ink-muted">{t('settings.format.lead')}</span>
+              </span>
+            </button>
+
             <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
               {choices.length === 0 && (
                 <li className="px-3 py-3 text-base text-ink-muted">
@@ -256,26 +276,6 @@ export const NewHistoryMenu: React.FC<NewHistoryMenuProps> = ({
                 </li>
               ))}
             </ul>
-
-            {/* Navigation, not a template: it opens the builder instead of creating a history. */}
-            <button
-              type="button"
-              onClick={() => {
-                closeMenu();
-                onCreateFormat();
-              }}
-              className={`flex w-full shrink-0 items-start gap-2.5 border-t border-line text-left hover:bg-subtle ${isMobile ? 'min-h-16 bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]' : 'min-h-11 px-3 py-2'}`}
-            >
-              <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md border border-hairline text-accent-ink">
-                <Sparkles className="h-4 w-4" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold text-ink">
-                  {t('newHistory.customLabel')}
-                </span>
-                <span className="block text-xs text-ink-muted">{t('settings.format.lead')}</span>
-              </span>
-            </button>
           </div>,
           document.body
         )

@@ -53,38 +53,59 @@ export const ScanPaperDialog: React.FC<ScanPaperDialogProps> = ({
   const handleFile = (file: File | null) => {
     if (!file) return;
     setError('');
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== 'string') return;
-      const original = reader.result;
-      const picture = new Image();
-      picture.onload = () => {
-        try {
-          // Downscale phone camera photos so one scanned sheet stays light
-          // inside the encrypted history record and remains quick to attach.
-          const maxSide = 1600;
-          const scale = Math.min(1, maxSide / Math.max(picture.width, picture.height));
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(picture.width * scale));
-          canvas.height = Math.max(1, Math.round(picture.height * scale));
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            setImage(original);
-            return;
-          }
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
-          setImage(canvas.toDataURL('image/jpeg', 0.82));
-        } catch {
-          setImage(original);
-        }
-      };
-      picture.onerror = () => setImage(original);
-      picture.src = original;
+    /*
+     * Decode through an object URL instead of FileReader: a 20 MB camera photo
+     * becomes a ~27 MB base64 string plus a full-size decoded bitmap, which is
+     * what ran low-end phones out of memory. Downscale once and release the
+     * source before OCR or attachment copies it again.
+     */
+    const objectUrl = URL.createObjectURL(file);
+    const picture = new Image();
+    let settled = false;
+    const release = () => {
+      picture.onload = null;
+      picture.onerror = null;
+      picture.src = '';
+      URL.revokeObjectURL(objectUrl);
     };
-    reader.onerror = () => setError(t('editor.scanFailed'));
-    reader.readAsDataURL(file);
+
+    picture.onload = () => {
+      if (settled) return;
+      settled = true;
+      try {
+        const maxSide = 1280;
+        const sourceWidth = picture.naturalWidth || picture.width;
+        const sourceHeight = picture.naturalHeight || picture.height;
+        const scale = Math.min(1, maxSide / Math.max(sourceWidth, sourceHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+        canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          setError(t('editor.scanFailed'));
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
+        const nextImage = canvas.toDataURL('image/jpeg', 0.78);
+        canvas.width = 0;
+        canvas.height = 0;
+        setImage(nextImage);
+      } catch {
+        setError(t('editor.scanFailed'));
+      } finally {
+        release();
+      }
+    };
+    picture.onerror = () => {
+      if (settled) return;
+      settled = true;
+      release();
+      setError(t('editor.scanFailed'));
+    };
+    picture.decoding = 'async';
+    picture.src = objectUrl;
   };
 
   const handleRead = async () => {
@@ -101,7 +122,11 @@ export const ScanPaperDialog: React.FC<ScanPaperDialogProps> = ({
     } catch (caught) {
       const code = caught instanceof Error ? caught.message : '';
       setError(
-        code === 'OCR_UNAVAILABLE' ? t('editor.scanUnavailable') : t('editor.scanFailed')
+        code === 'OCR_UNAVAILABLE'
+          ? t('editor.scanUnavailable')
+          : code === 'OCR_TOO_HEAVY'
+            ? t('editor.scanOcrTooHeavy')
+            : t('editor.scanFailed')
       );
     } finally {
       setReading(false);

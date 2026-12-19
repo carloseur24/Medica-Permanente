@@ -31,15 +31,17 @@ export function compileMedicalReport(
       ? (rxFinalVal as Record<string, string>)
       : undefined;
 
-  const diagnosis =
-    typeof consultation.values?.['diagnostico'] === 'string'
-      ? consultation.values['diagnostico'].trim()
-      : '';
+  const textValue = (...keys: string[]): string => {
+    for (const key of keys) {
+      const raw = consultation.values?.[key];
+      if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim();
+    }
+    return '';
+  };
 
-  const treatment =
-    typeof consultation.values?.['tratamiento'] === 'string'
-      ? consultation.values['tratamiento'].trim()
-      : '';
+  const diagnosis = textValue('diagnostico');
+  // Odontology names its treatment plan field "intervencion_indicada".
+  const treatment = textValue('tratamiento', 'intervencion_indicada');
 
   return {
     consultationId: consultation.id,
