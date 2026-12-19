@@ -217,6 +217,43 @@ export async function isPlatformAuthenticatorAvailable(): Promise<boolean> {
   }
 }
 
+type PrfExtensionResults = {
+  prf?: { enabled?: boolean; results?: { first?: ArrayBuffer } };
+};
+
+/**
+ * True only when every part of the passkey unlock exists. Older vaults may
+ * carry a partial legacy record, which must never be offered as usable.
+ */
+export function hasPasskeyEnrolled(meta: VaultMetaRecord | undefined): boolean {
+  return Boolean(
+    meta?.wrappedDekPasskey && meta.passkeyCredentialIdB64 && meta.passkeyPrfSaltB64
+  );
+}
+
+/**
+ * Asks the authenticator for the PRF output with an assertion. Many browsers
+ * (notably iOS Safari and Android Chrome) return `prf.enabled` on create but
+ * only produce `results.first` on the first get(), so enrollment must do that
+ * assertion before deciding the device cannot use quick unlock.
+ */
+async function evaluatePrf(credentialId: ArrayBuffer, salt: Uint8Array): Promise<ArrayBuffer | null> {
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  const assertion = (await navigator.credentials.get({
+    publicKey: {
+      challenge: challenge as BufferSource,
+      allowCredentials: [{ id: credentialId as BufferSource, type: 'public-key' }],
+      userVerification: 'required',
+      extensions: {
+        prf: { eval: { first: salt as BufferSource } },
+      } as AuthenticationExtensionsClientInputs,
+    },
+  })) as PublicKeyCredential | null;
+  if (!assertion) return null;
+  const ext = assertion.getClientExtensionResults() as PrfExtensionResults;
+  return ext.prf?.results?.first ?? null;
+}
+
 export async function enrollPasskeyPrf(
   meta: VaultMetaRecord,
   dek: CryptoKey,
@@ -247,6 +284,8 @@ export async function enrollPasskeyPrf(
         residentKey: 'preferred',
       },
       extensions: {
+        // Ask for the PRF output during creation; some platforms deliver it
+        // immediately, others only on the assertion below.
         prf: { eval: { first: prfSalt as BufferSource } },
       } as AuthenticationExtensionsClientInputs,
     },
@@ -254,13 +293,17 @@ export async function enrollPasskeyPrf(
 
   if (!credential) return null;
 
-  const ext = credential.getClientExtensionResults() as {
-    prf?: { enabled?: boolean; results?: { first?: ArrayBuffer } };
-  };
-
-  const prfSecret = ext.prf?.results?.first;
+  const ext = credential.getClientExtensionResults() as PrfExtensionResults;
+  let prfSecret = ext.prf?.results?.first ?? null;
   if (!prfSecret) {
-    // Device supports Passkeys but not PRF-on-create; return null gracefully so PIN remains active
+    try {
+      prfSecret = await evaluatePrf(credential.rawId, prfSalt);
+    } catch {
+      return null;
+    }
+  }
+  if (!prfSecret) {
+    // The authenticator exists but does not expose PRF; keep the PIN path.
     return null;
   }
 
