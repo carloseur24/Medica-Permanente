@@ -10,6 +10,7 @@ import {
   Plus,
   Save,
   Stethoscope,
+  Tooth,
   Trash2,
 } from '../ui/brandIcons';
 import type { CustomFormat, LicenseTier, TemplateSchema } from '../../types';
@@ -49,6 +50,7 @@ export interface FormatBuilderProps {
 const BASE_ICONS: Record<string, React.FC<BrandIconProps>> = {
   optometry_master_v1: Eye,
   general_medicine_v1: Stethoscope,
+  odontology_master_v1: Tooth,
 };
 
 const baseIcon = (baseTemplateId: string) => BASE_ICONS[baseTemplateId] ?? FileText;
