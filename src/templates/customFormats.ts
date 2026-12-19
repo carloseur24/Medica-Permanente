@@ -145,13 +145,14 @@ export function resolveTemplate(
   }
 
   const base = getTemplateById(id);
-  const modules = options.extensions.filter(
-    (ext) => !ext.consultationId && ext.templateId === base.id
-  );
-  const dynamic = options.consultationId
+  /*
+   * A built-in template never owns permanent modules: every extension on it
+   * is temporary to one history (`consultationId`). Only a saved format keeps
+   * permanent modules, handled in `composeCustomTemplate` above.
+   */
+  const matching = options.consultationId
     ? options.extensions.filter((ext) => ext.consultationId === options.consultationId)
     : [];
-  const matching = [...modules, ...dynamic];
   if (matching.length === 0) return base;
 
   const customSections = matching.map(extensionToSection);
