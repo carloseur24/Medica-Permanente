@@ -84,6 +84,40 @@ type View =
   | { name: 'consultation'; patientId: string; consultationId: string; isNew?: boolean }
   | { name: 'settings'; tab: SettingsTab };
 
+const SETTINGS_TABS: ReadonlyArray<SettingsTab> = [
+  'professional',
+  'format',
+  'security',
+  'plans',
+  'tips',
+];
+
+/** Rejects stale or malformed history state before using it as a view. */
+function isView(value: unknown): value is View {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  if (candidate.name === 'patients') return true;
+  if (candidate.name === 'patient') return typeof candidate.patientId === 'string';
+  if (candidate.name === 'consultation') {
+    return typeof candidate.patientId === 'string' && typeof candidate.consultationId === 'string';
+  }
+  if (candidate.name === 'settings') {
+    return SETTINGS_TABS.includes(candidate.tab as SettingsTab);
+  }
+  return false;
+}
+
+/** A reload keeps the page the doctor was on: the view rides on History state. */
+function readInitialView(): View {
+  try {
+    const state = window.history.state as { mpView?: unknown } | null;
+    if (isView(state?.mpView)) return state.mpView;
+  } catch {
+    // History unavailable (file:// or restricted webview): start at patients.
+  }
+  return { name: 'patients' };
+}
+
 export const App: React.FC = () => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -97,7 +131,7 @@ export const App: React.FC = () => {
   const [legalAccepted, setLegalAccepted] = useState<boolean>(() => hasAcceptedLegal());
   const [dek, setDek] = useState<CryptoKey | null>(null);
   const [phase, setPhase] = useState<'landing' | 'wizard'>('landing');
-  const [view, setView] = useState<View>({ name: 'patients' });
+  const [view, setView] = useState<View>(readInitialView);
   const viewRef = useRef(view);
   /** Every in-app navigation pushes a history entry so phone back gestures navigate the app. */
   const goTo = useCallback((next: View) => {
@@ -113,7 +147,8 @@ export const App: React.FC = () => {
   /* Browser / phone back gesture walks the app history instead of closing the web app. */
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (!window.history.state?.mpView) {
+    const currentState = window.history.state as { mpView?: unknown } | null;
+    if (!isView(currentState?.mpView)) {
       try {
         window.history.replaceState({ mpView: viewRef.current }, '');
       } catch {
@@ -472,6 +507,7 @@ export const App: React.FC = () => {
       }
       return (
         <ConsultationWorkspace
+          key={consultation.id}
           consultation={consultation}
           patient={patient}
           settings={settings}
@@ -536,6 +572,7 @@ export const App: React.FC = () => {
       }
       return (
         <PatientDetailPage
+          key={patient.id}
           patient={patient}
           consultations={consultations.filter((c) => c.patientId === patient.id)}
           drafts={drafts}
