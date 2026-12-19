@@ -8,6 +8,8 @@ import {
   Search,
   Sparkles,
   Stethoscope,
+  Tooth,
+  X,
   type BrandIconProps,
 } from '../ui/brandIcons';
 import { useTranslation } from 'react-i18next';
@@ -33,6 +35,7 @@ interface NewHistoryMenuProps {
 const CHOICE_ICONS: Record<string, React.FC<BrandIconProps>> = {
   optometry_master_v1: Eye,
   general_medicine_v1: Stethoscope,
+  odontology_master_v1: Tooth,
 };
 
 interface MenuPosition {
@@ -58,6 +61,11 @@ export const NewHistoryMenu: React.FC<NewHistoryMenuProps> = ({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [position, setPosition] = useState<MenuPosition | null>(null);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 639px)').matches
+      : false
+  );
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -86,13 +94,22 @@ export const NewHistoryMenu: React.FC<NewHistoryMenuProps> = ({
     );
   }, []);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener?.('change', update);
+    return () => mq.removeEventListener?.('change', update);
+  }, []);
+
   useLayoutEffect(() => {
-    if (!open) {
+    if (!open || isMobile) {
       setPosition(null);
       return;
     }
     updatePosition();
-  }, [open, updatePosition]);
+  }, [open, isMobile, updatePosition]);
 
   useEffect(() => {
     if (!open) return;
@@ -156,26 +173,51 @@ export const NewHistoryMenu: React.FC<NewHistoryMenuProps> = ({
   };
 
   const menu =
-    open && position
+    open && (isMobile || position)
       ? createPortal(
           <div
             ref={menuRef}
-            style={{
-              position: 'fixed',
-              left: position.left,
-              top: position.top,
-              bottom: position.bottom,
-              width: position.width,
-              maxHeight: position.maxHeight,
-              zIndex: 70,
-            }}
-            className="flex flex-col overflow-hidden rounded-md border border-hairline bg-surface shadow-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('newHistory.button')}
+            style={
+              isMobile
+                ? undefined
+                : {
+                    position: 'fixed',
+                    left: position?.left,
+                    top: position?.top,
+                    bottom: position?.bottom,
+                    width: position?.width,
+                    maxHeight: position?.maxHeight,
+                    zIndex: 70,
+                  }
+            }
+            className={
+              isMobile
+                ? 'fixed inset-0 z-[80] flex h-dvh w-full flex-col overflow-hidden bg-canvas'
+                : 'flex flex-col overflow-hidden rounded-md border border-hairline bg-surface shadow-overlay'
+            }
           >
-            <div className="shrink-0 border-b border-line p-2">
+            {isMobile && (
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline bg-surface px-4 py-3">
+                <h2 className="min-w-0 text-base font-bold text-ink">{t('newHistory.button')}</h2>
+                <button
+                  type="button"
+                  onClick={closeMenu}
+                  aria-label={t('common.close')}
+                  className="grid h-10 w-10 place-items-center rounded border border-hairline text-ink-muted hover:bg-subtle"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+            <div className={`shrink-0 border-b border-line ${isMobile ? 'bg-surface p-3' : 'p-2'}`}>
               <TextField
                 autoFocus
                 value={query}
                 onChange={setQuery}
+                label={t('newHistory.searchLabel')}
                 aria-label={t('newHistory.searchLabel')}
                 icon={<Search className="h-4 w-4" />}
               />
@@ -197,7 +239,7 @@ export const NewHistoryMenu: React.FC<NewHistoryMenuProps> = ({
                       closeMenu();
                       onCreate(item.id);
                     }}
-                    className="flex min-h-11 w-full items-start gap-2.5 px-3 py-2 text-left hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-55"
+                    className={`flex w-full items-start gap-2.5 text-left hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-55 ${isMobile ? 'min-h-16 px-4 py-3' : 'min-h-11 px-3 py-2'}`}
                   >
                     <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md border border-hairline text-ink-muted">
                       <item.Icon className="h-4 w-4" />
@@ -222,7 +264,7 @@ export const NewHistoryMenu: React.FC<NewHistoryMenuProps> = ({
                 closeMenu();
                 onCreateFormat();
               }}
-              className="flex min-h-11 w-full shrink-0 items-start gap-2.5 border-t border-line px-3 py-2 text-left hover:bg-subtle"
+              className={`flex w-full shrink-0 items-start gap-2.5 border-t border-line text-left hover:bg-subtle ${isMobile ? 'min-h-16 bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]' : 'min-h-11 px-3 py-2'}`}
             >
               <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md border border-hairline text-accent-ink">
                 <Sparkles className="h-4 w-4" />
