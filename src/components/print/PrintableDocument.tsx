@@ -393,12 +393,16 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
                     {section.fields && (
                       <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                         {section.fields.map((f) => {
-                          const v = consultation.values?.[f.id];
-                          if (!v || typeof v !== 'string') return null;
+                          const raw = consultation.values?.[f.id];
+                          const value = typeof raw === 'string' ? raw : '';
                           return (
                             <div key={f.id} className={f.colSpan === 2 ? 'col-span-2' : ''}>
                               <span className="font-semibold">{fieldLabel(t, labelTemplateId, f)}: </span>
-                              {renderStyledText(section.id, v)}
+                              {value ? (
+                                renderStyledText(section.id, value)
+                              ) : (
+                                <span className="text-ink-muted">—</span>
+                              )}
                             </div>
                           );
                         })}
@@ -438,21 +442,24 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
                       </div>
                     )}
 
-                    {(section.allowCanvas || section.kind === 'custom_image_canvas') &&
-                      ((drawing && drawing.strokes.length > 0) || section.customImageBase64) && (
-                        <CanvasOverlay
-                          strokes={drawing?.strokes ?? []}
-                          onChange={() => {}}
-                          preset={section.canvasPreset}
-                          customImageBase64={section.customImageBase64}
-                          readOnly
-                        />
-                      )}
+                    {(section.allowCanvas || section.kind === 'custom_image_canvas') && (
+                      <CanvasOverlay
+                        strokes={drawing?.strokes ?? []}
+                        onChange={() => {}}
+                        preset={section.canvasPreset}
+                        customImageBase64={section.customImageBase64}
+                        readOnly
+                      />
+                    )}
 
-                    {comment && comment.trim().length > 0 && (
+                    {(section.allowComments || (comment && comment.trim().length > 0)) && (
                       <div className="rounded bg-muted p-2 text-xs">
                         <span className="font-semibold">{t('print.observations')} </span>
-                        {renderStyledText(`comment_${section.id}`, comment)}
+                        {comment && comment.trim().length > 0 ? (
+                          renderStyledText(`comment_${section.id}`, comment)
+                        ) : (
+                          <span className="text-ink-muted">—</span>
+                        )}
                       </div>
                     )}
                   </div>
