@@ -340,6 +340,7 @@
     "scanRead": "Leer el texto de la foto",
     "scanReading": "Leyendo la foto…",
     "scanUnavailable": "Este equipo no puede leer el texto de la foto ahora. Puedes guardar la imagen y escribir las observaciones a mano.",
+    "scanOcrTooHeavy": "La foto es demasiado grande para leerla en este equipo. Intenta con una foto más liviana o guarda la imagen y escribe el texto a mano.",
     "scanFailed": "No se pudo leer el texto de la imagen. Intenta con una foto más nítida y bien iluminada.",
     "scanNoText": "No se reconoció texto en la imagen. Puedes escribirlo a mano abajo.",
     "scanTextLabel": "Texto reconocido",
