@@ -51,6 +51,8 @@ interface ConsultationWorkspaceProps {
   extensions: CustomFieldExtension[];
   /** Saved formats; a history written on one resolves through its own base. */
   formats: CustomFormat[];
+  /** Paper scan is only offered while filling a history created in this visit. */
+  isNew?: boolean;
   onSaveConsultation: (next: Consultation) => Promise<void>;
   onAddExtension: (ext: CustomFieldExtension) => Promise<void>;
   onDeleteExtension: (extensionId: string) => Promise<void>;
@@ -69,6 +71,7 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
   watermarkOpacity,
   extensions,
   formats,
+  isNew = false,
   onSaveConsultation,
   onAddExtension,
   onDeleteExtension,
@@ -341,13 +344,15 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
             <FileText className="h-3.5 w-3.5" /> {t('editor.report')}
           </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowScanModal(true)}
-          className="btn btn-secondary w-full text-sm sm:ml-auto sm:w-auto"
-        >
-          <FileText className="h-4 w-4" /> {t('editor.scanButton')}
-        </button>
+        {isNew && (
+          <button
+            type="button"
+            onClick={() => setShowScanModal(true)}
+            className="btn btn-secondary w-full text-sm sm:ml-auto sm:w-auto"
+          >
+            <FileText className="h-4 w-4" /> {t('editor.scanButton')}
+          </button>
+        )}
       </div>
 
       {viewMode !== 'data' ? (
@@ -670,15 +675,17 @@ export const ConsultationWorkspace: React.FC<ConsultationWorkspaceProps> = ({
         />
       )}
 
-      <ScanPaperDialog
-        open={showScanModal}
-        onClose={() => setShowScanModal(false)}
-        template={activeTemplate}
-        labelTemplateId={labelTemplateId}
-        onApplyText={handleScanApplyText}
-        onApplyFields={handleScanApplyFields}
-        onAttachImage={handleScanAttachImage}
-      />
+      {isNew && (
+        <ScanPaperDialog
+          open={showScanModal}
+          onClose={() => setShowScanModal(false)}
+          template={activeTemplate}
+          labelTemplateId={labelTemplateId}
+          onApplyText={handleScanApplyText}
+          onApplyFields={handleScanApplyFields}
+          onAttachImage={handleScanAttachImage}
+        />
+      )}
 
       <AddModuleDialog
         open={showExtModal}

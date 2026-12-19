@@ -1,5 +1,72 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, X } from './brandIcons';
+
+/* One lock shared by every open dialog: the page behind stays still and the
+   scroll position is restored when the last modal closes. */
+let scrollLocks = 0;
+let savedScroll:
+  | {
+      x: number;
+      y: number;
+      htmlOverflow: string;
+      bodyOverflow: string;
+      bodyPosition: string;
+      bodyTop: string;
+      bodyLeft: string;
+      bodyRight: string;
+      bodyWidth: string;
+      bodyPaddingRight: string;
+    }
+  | undefined;
+
+function lockPageScroll() {
+  if (typeof document === 'undefined') return;
+  if (scrollLocks++ > 0) return;
+  const body = document.body;
+  const html = document.documentElement;
+  const scrollbarWidth = window.innerWidth - html.clientWidth;
+  savedScroll = {
+    x: window.scrollX,
+    y: window.scrollY,
+    htmlOverflow: html.style.overflow,
+    bodyOverflow: body.style.overflow,
+    bodyPosition: body.style.position,
+    bodyTop: body.style.top,
+    bodyLeft: body.style.left,
+    bodyRight: body.style.right,
+    bodyWidth: body.style.width,
+    bodyPaddingRight: body.style.paddingRight,
+  };
+  if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`;
+  body.style.position = 'fixed';
+  body.style.top = `-${savedScroll.y}px`;
+  body.style.left = '0';
+  body.style.right = '0';
+  body.style.width = '100%';
+  body.style.overflow = 'hidden';
+  html.style.overflow = 'hidden';
+}
+
+function unlockPageScroll() {
+  if (typeof document === 'undefined') return;
+  if (scrollLocks === 0) return;
+  scrollLocks -= 1;
+  if (scrollLocks > 0 || !savedScroll) return;
+  const saved = savedScroll;
+  savedScroll = undefined;
+  const body = document.body;
+  const html = document.documentElement;
+  html.style.overflow = saved.htmlOverflow;
+  body.style.overflow = saved.bodyOverflow;
+  body.style.position = saved.bodyPosition;
+  body.style.top = saved.bodyTop;
+  body.style.left = saved.bodyLeft;
+  body.style.right = saved.bodyRight;
+  body.style.width = saved.bodyWidth;
+  body.style.paddingRight = saved.bodyPaddingRight;
+  window.scrollTo(saved.x, saved.y);
+}
 
 /* ==================================================================== */
 /* Dialog — one shell for every modal in the app                       */
@@ -47,7 +114,7 @@ export const DialogHeader: React.FC<DialogHeaderProps> = ({
       type="button"
       onClick={onClose}
       aria-label={closeLabel}
-      className="shrink-0 rounded p-1 text-ink-muted hover:bg-subtle"
+      className="grid h-10 w-10 shrink-0 place-items-center rounded text-ink-muted hover:bg-subtle"
     >
       <X className="h-4 w-4" />
     </button>
@@ -85,13 +152,51 @@ export const Dialog: React.FC<DialogProps> = ({
   variant = 'form',
 }) => {
   const isInfo = variant === 'info';
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
+    lockPageScroll();
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const root = dialogRef.current;
+    if (root && !root.contains(document.activeElement)) {
+      root.focus({ preventScroll: true });
+    }
+    const focusableSelector =
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') {
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || !root) return;
+      const focusable = Array.from(root.querySelectorAll<HTMLElement>(focusableSelector));
+      if (focusable.length === 0) {
+        event.preventDefault();
+        root.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !root.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !root.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      unlockPageScroll();
+      previouslyFocused?.focus?.({ preventScroll: true });
+    };
+  }, []);
 
   const header = (
     <DialogHeader
@@ -108,7 +213,7 @@ export const Dialog: React.FC<DialogProps> = ({
     <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{footer}</div>
   );
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -116,20 +221,28 @@ export const Dialog: React.FC<DialogProps> = ({
       onClick={(event) => {
         if (isInfo && event.target === event.currentTarget) onClose();
       }}
-      className={`fixed inset-0 z-[60] flex justify-center bg-[rgba(20,24,30,0.45)] ${
+      className={`fixed inset-0 z-[60] flex touch-none justify-center overscroll-none bg-[rgba(20,24,30,0.45)] ${
         isInfo ? 'items-center p-4' : 'items-end p-0 sm:items-center sm:p-4'
       }`}
     >
       {isInfo ? (
-        <div className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-lg border border-hairline bg-surface p-4 shadow-overlay sm:p-5">
+        <div
+          ref={dialogRef}
+          tabIndex={-1}
+          className="max-h-[85dvh] w-full max-w-md touch-auto overflow-y-auto overscroll-contain rounded-lg border border-hairline bg-surface p-4 shadow-overlay outline-none sm:p-5"
+        >
           {header}
           {body}
           {actions}
         </div>
       ) : (
-        <div className="flex h-dvh w-full max-w-none flex-col overflow-hidden border-0 bg-surface p-4 sm:block sm:h-auto sm:max-h-[92vh] sm:max-w-md sm:overflow-y-auto sm:rounded-lg sm:border sm:border-hairline sm:p-5">
+        <div
+          ref={dialogRef}
+          tabIndex={-1}
+          className="flex h-dvh w-full max-w-none touch-auto flex-col overflow-hidden overscroll-contain border-0 bg-surface p-4 outline-none sm:block sm:h-auto sm:max-h-[92vh] sm:max-w-md sm:overflow-y-auto sm:rounded-lg sm:border sm:border-hairline sm:p-5"
+        >
           <div className="shrink-0">{header}</div>
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto sm:block sm:overflow-visible">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain sm:block sm:overflow-visible">
             <div className="my-auto">
               {body}
               {actions}
@@ -137,7 +250,8 @@ export const Dialog: React.FC<DialogProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </div>,
+    document.body
   );
 };
 

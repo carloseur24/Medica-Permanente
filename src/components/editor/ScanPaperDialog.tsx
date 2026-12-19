@@ -153,6 +153,8 @@ export const ScanPaperDialog: React.FC<ScanPaperDialogProps> = ({
     }
   };
 
+  if (!open) return null;
+
   return (
     <Dialog
       title={t('editor.scanTitle')}

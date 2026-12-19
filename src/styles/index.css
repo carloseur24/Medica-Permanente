@@ -592,17 +592,17 @@
   }
 
   /*
-   * Chrome reserved by `AppLayout`. Pages use `page-fill` instead of
-   * `min-h-screen` so the fixed header and footer never push the document past
-   * the viewport.
+   * Chrome reserved by `AppLayout`. The fixed header is offset here; the footer
+   * scrolls in flow after the page. Pages use `page-fill` instead of
+   * `min-h-screen` so they grow to fill the remaining column and push the
+   * footer to the bottom of the viewport on short pages.
    */
   .page-shell {
     padding-top: var(--shell-top);
-    padding-bottom: var(--shell-bottom);
   }
 
   .page-fill {
-    min-height: calc(100dvh - var(--shell-top) - var(--shell-bottom));
+    flex: 1 0 auto;
   }
 
   /* ------------------------------------------------------------------------

@@ -31,7 +31,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
   return (
     <ActionsSlot.Provider value={actionsNode}>
-      <div className="flex min-h-screen flex-col bg-canvas">
+      <div className="flex min-h-dvh flex-col bg-canvas">
         <header className="no-print fixed inset-x-0 top-0 z-40 border-b border-hairline bg-surface">
           <div className="flex h-16 w-full items-center gap-3 px-4 sm:px-6">
             <BrandMark variant="stacked" className="h-[2.6rem] w-auto shrink-0" />
@@ -39,7 +39,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           </div>
         </header>
 
-        <main className="page-shell">{children}</main>
+        <main className="page-shell flex flex-1 flex-col">{children}</main>
 
         <footer className="no-print border-t border-hairline bg-surface">
           <div className="flex min-h-10 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 text-xs text-ink-muted sm:px-6">
