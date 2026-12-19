@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ChevronRight, Fingerprint, KeyRound } from '../ui/brandIcons';
 import { useTranslation } from 'react-i18next';
 import {
+  hasPasskeyEnrolled,
   isPlatformAuthenticatorAvailable,
   unlockVaultWithPasskey,
   unlockVaultWithPin,
@@ -28,14 +29,14 @@ export const VaultLockScreen: React.FC<VaultLockScreenProps> = ({ vaultMeta, onU
 
   useEffect(() => {
     let active = true;
-    if (!vaultMeta.wrappedDekPasskey) return;
+    if (!hasPasskeyEnrolled(vaultMeta)) return;
     isPlatformAuthenticatorAvailable().then((ok) => {
       if (active) setFingerprintReady(ok);
     });
     return () => {
       active = false;
     };
-  }, [vaultMeta.wrappedDekPasskey]);
+  }, [vaultMeta]);
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
