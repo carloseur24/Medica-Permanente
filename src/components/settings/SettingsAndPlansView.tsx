@@ -21,6 +21,7 @@ import type { DoctorSettings } from '../../types';
 import type { VaultMetaRecord } from '../../crypto/vault';
 import {
   enrollPasskeyPrf,
+  hasPasskeyEnrolled,
   isPlatformAuthenticatorAvailable,
   reissueRecoveryKey,
 } from '../../crypto/vault';
@@ -54,7 +55,7 @@ import { LEGAL_DOCUMENTS } from '../../legal/legalDocuments';
 import { useAutosaveReporter, type AutosaveState } from '../../lib/autosave';
 import { FormatBuilder } from '../templates/FormatBuilder';
 
-export type SettingsTab = 'professional' | 'document' | 'format' | 'tips' | 'security' | 'plans';
+export type SettingsTab = 'professional' | 'format' | 'security' | 'plans' | 'tips';
 
 interface SettingsAndPlansViewProps {
   settings: DoctorSettings;
@@ -68,11 +69,10 @@ interface SettingsAndPlansViewProps {
 
 const TAB_KEYS: Array<{ id: SettingsTab; key: string }> = [
   { id: 'professional', key: 'settings.tabs.professional' },
-  { id: 'document', key: 'settings.tabs.document' },
   { id: 'format', key: 'settings.tabs.format' },
-  { id: 'tips', key: 'settings.tabs.tips' },
   { id: 'security', key: 'settings.tabs.security' },
   { id: 'plans', key: 'settings.tabs.plans' },
+  { id: 'tips', key: 'settings.tabs.tips' },
 ];
 
 const FREE_ITEMS = ['freeItem1', 'freeItem2', 'freeItem3', 'freeItem4', 'freeItem5', 'freeItem6'];
@@ -376,7 +376,9 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
         </form>
       )}
 
-      {tab === 'document' && (
+      {tab === 'format' && (
+        <div className="space-y-5">
+          <FormatBuilder dek={dek} licenseTier={form.licenseTier} />
         <form onSubmit={handleSave} className="space-y-4">
           <section className="surface space-y-4">
             <div>
@@ -513,12 +515,12 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
               <h2 className="text-base font-bold text-ink">{t('legal.links.title')}</h2>
               <p className="text-base text-ink-soft">{t('legal.links.lead')}</p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
               <a
                 href={LEGAL_DOCUMENTS.privacidad.path}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn btn-secondary text-sm"
+                className="btn btn-secondary w-full py-3 text-sm sm:w-auto"
               >
                 <FileText className="h-4 w-4" /> {t('legal.links.privacy')}
               </a>
@@ -526,16 +528,15 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
                 href={LEGAL_DOCUMENTS.terminos.path}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn btn-secondary text-sm"
+                className="btn btn-secondary w-full py-3 text-sm sm:w-auto"
               >
                 <FileText className="h-4 w-4" /> {t('legal.links.terms')}
               </a>
             </div>
           </section>
         </form>
+        </div>
       )}
-
-      {tab === 'format' && <FormatBuilder dek={dek} licenseTier={form.licenseTier} />}
 
       {tab === 'tips' && (
         <div className="space-y-4">
@@ -603,7 +604,7 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
         <div className="space-y-4">
           <section className="surface space-y-3">
             <h2 className="text-base font-bold text-ink">{t('settings.security.fingerprintTitle')}</h2>
-            {vaultMeta?.wrappedDekPasskey ? (
+            {hasPasskeyEnrolled(vaultMeta) ? (
               <>
                 <p className="flex items-center gap-2 text-sm font-semibold text-ok">
                   <ShieldCheck className="h-4 w-4" /> {t('settings.security.fingerprintOn')}
@@ -691,13 +692,14 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
                     ? t('settings.backup.driveNow')
                     : t('settings.backup.drive')}
               </button>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={handleExport} className="btn btn-secondary text-sm">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button type="button" onClick={handleExport} className="btn btn-secondary w-full py-3 text-sm">
                   <Download className="h-4 w-4" /> {t('settings.backup.export')}
                 </button>
                 <FileField
                   accept=".mpenc,.json"
                   onFile={handleImport}
+                  className="w-full py-3 text-sm"
                   label={
                     <>
                       <Upload className="h-4 w-4" /> {t('settings.backup.restore')}
@@ -716,8 +718,8 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
       )}
 
       {tab === 'plans' && (
-        <div className="space-y-4">
-          <div className="rounded-md border border-accent bg-accent-soft p-4">
+        <div className="space-y-7">
+          <div className="rounded-md border border-accent bg-accent-soft p-4 sm:p-5">
             <p className="text-base font-bold text-ink">
               {t('beta.rewardHeadline', { months: BETA_REWARD_MONTHS })}
             </p>
@@ -725,48 +727,54 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
             <p className="mt-2 text-base text-ink-soft">{t('beta.rewardDetail', { months: BETA_REWARD_MONTHS })}</p>
           </div>
 
-          <p className="text-base text-ink-soft">{t('settings.plans.futureNote')}</p>
+          <div className="space-y-2">
+            <h2 className="text-lg font-bold tracking-tight text-ink">
+              {t('settings.plans.plansTitle')}
+            </h2>
+            <p className="text-base text-ink-soft">{t('settings.plans.plansLead')}</p>
+            <p className="text-sm text-ink-muted">{t('settings.plans.futureNote')}</p>
+          </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="surface flex flex-col justify-between gap-3">
-              <div>
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+            <div className="flex flex-col gap-4 rounded-lg border border-hairline bg-surface p-4 sm:p-5">
+              <div className="space-y-2">
                 <p className="eyebrow">{t('settings.plans.freeTitle')}</p>
                 <p className="text-2xl font-bold text-ink">{t('settings.plans.freePrice')}</p>
-                <ul className="mt-2 space-y-1.5 text-base text-ink-soft">
+                <ul className="space-y-2.5 text-base text-ink-soft">
                   {FREE_ITEMS.map((key) => (
-                    <li key={key} className="flex items-start gap-1.5">
+                    <li key={key} className="flex items-start gap-2">
                       <Check className="mt-1 h-4 w-4 shrink-0 text-accent-ink" />{' '}
-                      {t(`settings.plans.${key}`)}
+                      <span>{t(`settings.plans.${key}`)}</span>
                     </li>
                   ))}
                 </ul>
               </div>
               {!isPaid && (
-                <span className="rounded border border-hairline px-2 py-1 text-center text-xs font-semibold text-ink-soft">
+                <span className="mt-auto rounded-full border border-hairline px-3 py-1.5 text-center text-xs font-semibold text-ink-soft">
                   {t('settings.plans.current')}
                 </span>
               )}
             </div>
 
-            <div className="surface flex flex-col justify-between gap-3 border-accent md:border-2">
-              <div>
+            <div className="flex flex-col gap-4 rounded-lg border-2 border-accent bg-surface p-4 sm:p-5">
+              <div className="space-y-2">
                 <p className="eyebrow text-accent-ink">{t('settings.plans.proEyebrow')}</p>
                 <p className="text-2xl font-bold text-ink">
                   {t('settings.plans.proPrice')}{' '}
                   <span className="text-sm font-normal text-ink-muted">{t('settings.plans.proPeriod')}</span>
                 </p>
                 <p className="text-xs text-ink-muted">{t('settings.plans.priceNote')}</p>
-                <ul className="mt-2 space-y-1.5 text-base text-ink-soft">
+                <ul className="space-y-2.5 text-base text-ink-soft">
                   {PRO_ITEMS.map((key) => (
-                    <li key={key} className="flex items-start gap-1.5">
+                    <li key={key} className="flex items-start gap-2">
                       <Check className="mt-1 h-4 w-4 shrink-0 text-accent-ink" />{' '}
-                      {t(`settings.plans.${key}`)}
+                      <span>{t(`settings.plans.${key}`)}</span>
                     </li>
                   ))}
                 </ul>
               </div>
               {isPaid ? (
-                <span className="rounded border border-hairline px-2 py-1 text-center text-xs font-semibold text-ink-soft">
+                <span className="mt-auto rounded-full border border-hairline px-3 py-1.5 text-center text-xs font-semibold text-ink-soft">
                   {t('settings.plans.current')}
                 </span>
               ) : (
@@ -774,15 +782,15 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
                   href={waUrl('pro')}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn btn-primary text-sm"
+                  className="btn btn-primary mt-auto w-full py-3 text-sm"
                 >
                   {t('settings.plans.proCta')}
                 </a>
               )}
             </div>
 
-            <div className="surface flex flex-col justify-between gap-3">
-              <div>
+            <div className="flex flex-col gap-4 rounded-lg border border-hairline bg-surface p-4 sm:p-5">
+              <div className="space-y-2">
                 <p className="eyebrow">{t('settings.plans.founderEyebrow')}</p>
                 <p className="text-2xl font-bold text-ink">
                   {t('settings.plans.founderPrice')}{' '}
@@ -791,11 +799,11 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
                   </span>
                 </p>
                 <p className="text-xs text-ink-muted">{t('settings.plans.priceNote')}</p>
-                <ul className="mt-2 space-y-1.5 text-base text-ink-soft">
+                <ul className="space-y-2.5 text-base text-ink-soft">
                   {FOUNDER_ITEMS.map((key) => (
-                    <li key={key} className="flex items-start gap-1.5">
+                    <li key={key} className="flex items-start gap-2">
                       <Check className="mt-1 h-4 w-4 shrink-0 text-accent-ink" />{' '}
-                      {t(`settings.plans.${key}`)}
+                      <span>{t(`settings.plans.${key}`)}</span>
                     </li>
                   ))}
                 </ul>
@@ -804,69 +812,76 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
                 href={waUrl('founder')}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn btn-secondary text-sm"
+                className="btn btn-secondary mt-auto w-full py-3 text-sm"
               >
                 {t('settings.plans.founderCta')}
               </a>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="plan-card">
-              <div className="plan-rail bg-plan-clinic-rail">
-                <Users className="h-5 w-5 text-plan-clinic-ink" />
+          <div className="space-y-4">
+            <h2 className="text-lg font-bold tracking-tight text-ink">
+              {t('settings.plans.teamGroupTitle')}
+            </h2>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <div className="flex min-w-0 items-stretch rounded-lg border border-hairline bg-surface p-4 sm:p-5">
+                <div className="plan-rail bg-plan-clinic-rail">
+                  <Users className="h-5 w-5 text-plan-clinic-ink" />
+                </div>
+                <div className="plan-body">
+                  <p className="text-base font-bold text-ink">{t('settings.plans.teamTitle')}</p>
+                  <p className="text-base text-ink-soft">{t('settings.plans.teamBody')}</p>
+                  <a
+                    href={waUrl('team')}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-accent-ink hover:underline"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" /> {t('settings.plans.teamCta')}
+                  </a>
+                </div>
               </div>
-              <div className="plan-body">
-                <p className="text-base font-bold text-ink">{t('settings.plans.teamTitle')}</p>
-                <p className="text-base text-ink-soft">{t('settings.plans.teamBody')}</p>
-                <a
-                  href={waUrl('team')}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-sm font-semibold text-accent-ink hover:underline"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" /> {t('settings.plans.teamCta')}
-                </a>
-              </div>
-            </div>
-            <div className="plan-card">
-              <div className="plan-rail bg-plan-uni-rail">
-                <Sparkles className="h-5 w-5 text-plan-uni-ink" />
-              </div>
-              <div className="plan-body">
-                <p className="text-base font-bold text-ink">{t('settings.plans.uniTitle')}</p>
-                <p className="text-base text-ink-soft">{t('settings.plans.uniBody')}</p>
-                <a
-                  href={waUrl('university')}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-sm font-semibold text-accent-ink hover:underline"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" /> {t('settings.plans.uniCta')}
-                </a>
+              <div className="flex min-w-0 items-stretch rounded-lg border border-hairline bg-surface p-4 sm:p-5">
+                <div className="plan-rail bg-plan-uni-rail">
+                  <Sparkles className="h-5 w-5 text-plan-uni-ink" />
+                </div>
+                <div className="plan-body">
+                  <p className="text-base font-bold text-ink">{t('settings.plans.uniTitle')}</p>
+                  <p className="text-base text-ink-soft">{t('settings.plans.uniBody')}</p>
+                  <a
+                    href={waUrl('university')}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-accent-ink hover:underline"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" /> {t('settings.plans.uniCta')}
+                  </a>
+                </div>
               </div>
             </div>
           </div>
 
-          <section className="surface space-y-4">
-            <div>
-              <h2 className="text-base font-bold text-ink">{t('settings.plans.featuresTitle')}</h2>
+          <section className="space-y-4 rounded-lg border border-hairline bg-surface p-4 sm:p-5">
+            <div className="space-y-2">
+              <h2 className="text-lg font-bold tracking-tight text-ink">
+                {t('settings.plans.benefitsGroupTitle')}
+              </h2>
               <p className="text-base text-ink-soft">{t('settings.plans.featuresLead')}</p>
             </div>
-            <div className="space-y-4">
+            <div className="space-y-6">
               {FEATURE_CATEGORIES.map((category) => {
                 const items = FEATURE_CATALOG.filter((feature) => feature.category === category);
                 if (items.length === 0) return null;
                 return (
                   <div key={category}>
-                    <h3 className="eyebrow mb-1.5">{t(`features.categories.${category}`)}</h3>
+                    <h3 className="eyebrow mb-2">{t(`features.categories.${category}`)}</h3>
                     <ul className="divide-y divide-line">
                       {items.map((feature) => {
                         const unlocked = isFeatureUnlocked(feature, settings.licenseTier);
                         return (
                           <li
                             key={feature.id}
-                            className="flex items-start justify-between gap-2 py-2 text-base"
+                            className="flex items-start justify-between gap-3 py-3 text-base"
                           >
                             <span
                               className={`min-w-0 flex-1 ${
@@ -876,7 +891,7 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
                               {t(`features.items.${feature.id}`)}
                             </span>
                             <span
-                              className={`shrink-0 rounded border px-1.5 py-0.5 text-xs font-semibold ${
+                              className={`shrink-0 rounded border px-2 py-0.5 text-xs font-semibold ${
                                 feature.tier === 'free'
                                   ? 'border-hairline text-ink-soft'
                                   : feature.tier === 'pro'
@@ -896,21 +911,19 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
             </div>
           </section>
 
-          <section className="surface space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-base font-bold text-ink">{t('settings.contact.title')}</h2>
-                <p className="text-base text-ink-soft">{t('settings.contact.lead')}</p>
-              </div>
-              <a
-                href={waUrl('support')}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-primary text-sm"
-              >
-                <MessageCircle className="h-4 w-4" /> {t('settings.contact.cta')}
-              </a>
+          <section className="space-y-4 rounded-lg border border-hairline bg-surface p-4 sm:p-5">
+            <div className="space-y-2">
+              <h2 className="text-lg font-bold tracking-tight text-ink">{t('settings.contact.title')}</h2>
+              <p className="text-base text-ink-soft">{t('settings.contact.lead')}</p>
             </div>
+            <a
+              href={waUrl('support')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-primary w-full py-3 text-sm sm:w-auto"
+            >
+              <MessageCircle className="h-4 w-4" /> {t('settings.contact.cta')}
+            </a>
           </section>
         </div>
       )}
@@ -943,7 +956,7 @@ export const SettingsAndPlansView: React.FC<SettingsAndPlansViewProps> = ({
 
       <div
         className={`no-print sticky bottom-[var(--shell-bottom)] z-30 -mx-4 border-t border-line bg-canvas/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 ${
-          tab === 'professional' || tab === 'document' ? '' : 'hidden'
+          tab === 'professional' || tab === 'format' ? '' : 'hidden'
         }`}
       >
 
