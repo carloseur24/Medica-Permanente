@@ -115,7 +115,7 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
                   .filter((section) => section.kind !== 'consent_block')
                   .map((section) => ({
                     value: section.id,
-                    label: sectionTitle(t, template.id, section),
+                    label: sectionTitle(t, labelTemplateId, section),
                   })),
                 { value: 'diagnostico', label: t('print.diagnosis') },
                 { value: 'tratamiento', label: t('print.treatment') },
@@ -256,6 +256,14 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
                   .filter(Boolean)
                   .join(' · ')}
               </p>
+              {(consultation.doctorSnapshot.certifications ||
+                consultation.doctorSnapshot.clinicAddress) && (
+                <p className="text-xs text-ink-muted">
+                  {[consultation.doctorSnapshot.certifications, consultation.doctorSnapshot.clinicAddress]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
             </div>
             <div className="text-right text-xs">
               <p className="font-semibold">
@@ -394,7 +402,12 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
                       <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                         {section.fields.map((f) => {
                           const raw = consultation.values?.[f.id];
-                          const value = typeof raw === 'string' ? raw : '';
+                          const value =
+                            typeof raw === 'string'
+                              ? raw
+                              : typeof raw === 'number' && Number.isFinite(raw)
+                                ? String(raw)
+                                : '';
                           return (
                             <div key={f.id} className={f.colSpan === 2 ? 'col-span-2' : ''}>
                               <span className="font-semibold">{fieldLabel(t, labelTemplateId, f)}: </span>
@@ -425,15 +438,24 @@ export const PrintableDocument: React.FC<PrintableDocumentProps> = ({
                           <tbody>
                             {section.matrix.rows.map((row) => {
                               const matrixVals =
-                                (consultation.values?.[section.id] as Record<string, string>) ?? {};
+                                (consultation.values?.[section.id] as Record<string, unknown>) ?? {};
                               return (
                                 <tr key={row}>
                                   <td className="border border-hairline px-1.5 py-1 font-semibold">{row}</td>
-                                  {section.matrix!.columns.map((col) => (
-                                    <td key={col} className="border border-hairline px-1.5 py-1 text-center">
-                                      {matrixVals[`${row}__${col}`] || ''}
-                                    </td>
-                                  ))}
+                                  {section.matrix!.columns.map((col) => {
+                                    const cell = matrixVals[`${row}__${col}`];
+                                    const cellText =
+                                      typeof cell === 'string'
+                                        ? cell
+                                        : typeof cell === 'number' && Number.isFinite(cell)
+                                          ? String(cell)
+                                          : '';
+                                    return (
+                                      <td key={col} className="border border-hairline px-1.5 py-1 text-center">
+                                        {cellText}
+                                      </td>
+                                    );
+                                  })}
                                 </tr>
                               );
                             })}
